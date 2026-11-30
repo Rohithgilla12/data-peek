@@ -188,8 +188,10 @@ export const AskComposer = forwardRef<AskComposerHandle, AskComposerProps>(funct
     } else if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault()
       setLocked(mode === 'ask' ? 'sql' : 'ask')
-    } else if (e.key === 'Escape' && locked) {
-      setLocked(null)
+    } else if (e.key === 'Escape') {
+      // Tab is taken by the mode switch, so Escape is the keyboard way out.
+      if (locked) setLocked(null)
+      else e.currentTarget.blur()
     } else if (e.key === 'ArrowUp' && history.length > 0 && !text.includes('\n')) {
       if (text && recall === -1) return
       e.preventDefault()

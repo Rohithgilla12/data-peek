@@ -47,6 +47,13 @@ test('the mode switch works by click and by Tab on an empty input', async ({ win
 
   await input.press('Tab')
   await expect(sql).toHaveAttribute('aria-pressed', 'true')
+
+  await input.press('Escape')
+  await expect(ask).toHaveAttribute('aria-pressed', 'true')
+  await expect(input).toBeFocused()
+
+  await input.press('Escape')
+  await expect(input).not.toBeFocused()
 })
 
 test('typed SQL is detected, says so, and runs', async ({ window }) => {
