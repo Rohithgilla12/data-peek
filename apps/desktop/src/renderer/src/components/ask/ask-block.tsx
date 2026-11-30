@@ -79,7 +79,7 @@ function IconButton({
       title={label}
       aria-label={label}
       onClick={onClick}
-      className="rounded p-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+      className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       {children}
     </button>
@@ -304,7 +304,7 @@ export function AskBlockView({ block, actions }: { block: Block; actions: AskBlo
               <CloseIcon className="size-3" />
             </IconButton>
           </div>
-          <span className="whitespace-nowrap pl-1 text-right text-2xs tabular-nums text-muted-foreground/50">
+          <span className="whitespace-nowrap pl-1 text-right text-2xs tabular-nums text-muted-foreground">
             {time}
           </span>
         </div>

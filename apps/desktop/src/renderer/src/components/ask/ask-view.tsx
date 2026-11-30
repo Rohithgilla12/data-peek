@@ -91,11 +91,11 @@ function ConnectionPrompt() {
             >
               <DatabaseIcon dbType={c.dbType} className="size-4" />
               <span className="flex-1 truncate text-foreground">{c.name}</span>
-              <span className="font-mono text-2xs text-muted-foreground/50">
+              <span className="font-mono text-2xs text-muted-foreground">
                 {c.host || c.database}
               </span>
               {i < 9 && (
-                <kbd className="rounded border border-border/60 px-1 font-mono text-2xs text-muted-foreground/60">
+                <kbd className="rounded border border-border bg-muted px-1 font-mono text-2xs text-muted-foreground">
                   {isMac ? '⌘⇧' : 'Ctrl+Shift+'}
                   {i + 1}
                 </kbd>
@@ -192,9 +192,7 @@ export function AskView({ tabId }: { tabId: string | null }) {
             <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
               <DatabaseIcon dbType={connection.dbType} className="size-3.5" />
               {connection.name}
-              <span className="text-muted-foreground/40">
-                · {schemas.reduce((n, s) => n + s.tables.length, 0)} tables
-              </span>
+              <span>· {schemas.reduce((n, s) => n + s.tables.length, 0)} tables</span>
             </div>
             <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">
               What do you want to know?
@@ -213,9 +211,9 @@ export function AskView({ tabId }: { tabId: string | null }) {
                     className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
                   >
                     {s.mode === 'sql' ? (
-                      <CaretRightIcon className="size-3.5 text-success/70" />
+                      <CaretRightIcon className="size-3.5 text-success" />
                     ) : (
-                      <AiIcon className="size-3.5 text-primary/70" />
+                      <AiIcon className="size-3.5 text-primary" />
                     )}
                     <span className={s.mode === 'sql' ? 'font-mono text-xs' : 'font-sans'}>
                       {s.text}

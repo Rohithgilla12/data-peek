@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { AiIcon, ArrowUpIcon, CaretDownIcon, CaretRightIcon } from '@/components/icons'
+import { AiIcon, CaretDownIcon, CaretRightIcon, ReturnKeyIcon } from '@/components/icons'
 import {
   cn,
   DropdownMenu,
@@ -36,10 +36,20 @@ const isMac = window.electron.process.platform === 'darwin'
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="rounded border border-border/60 bg-muted/50 px-1 font-mono text-2xs text-muted-foreground">
+    <kbd className="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border bg-muted px-1 font-mono text-2xs text-muted-foreground">
       {children}
     </kbd>
   )
+}
+
+const MODES = [
+  { mode: 'ask', label: 'Ask', hint: 'Ask in plain English', Icon: AiIcon },
+  { mode: 'sql', label: 'SQL', hint: 'Run SQL directly', Icon: CaretRightIcon }
+] as const
+
+const MODE_TINT: Record<AskMode, string> = {
+  ask: 'bg-primary/10 text-primary',
+  sql: 'bg-success/10 text-success'
 }
 
 const pillClass =
@@ -152,7 +162,7 @@ export const AskComposer = forwardRef<AskComposerHandle, AskComposerProps>(funct
     const el = area.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 44), 240)}px`
   }, [text])
 
   const submit = (): void => {
@@ -175,11 +185,13 @@ export const AskComposer = forwardRef<AskComposerHandle, AskComposerProps>(funct
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       submit()
-    } else if (e.key === 'Tab' && !e.shiftKey && text.trim()) {
+    } else if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault()
       setLocked(mode === 'ask' ? 'sql' : 'ask')
-    } else if (e.key === 'Escape' && locked) {
-      setLocked(null)
+    } else if (e.key === 'Escape') {
+      // Tab is taken by the mode switch, so Escape is the keyboard way out.
+      if (locked) setLocked(null)
+      else e.currentTarget.blur()
     } else if (e.key === 'ArrowUp' && history.length > 0 && !text.includes('\n')) {
       if (text && recall === -1) return
       e.preventDefault()
@@ -194,88 +206,111 @@ export const AskComposer = forwardRef<AskComposerHandle, AskComposerProps>(funct
     <div>
       <div
         className={cn(
-          'rounded-lg border bg-card shadow-lg shadow-black/20 transition-colors',
+          'rounded-lg border bg-card shadow-sm transition-colors dark:shadow-lg dark:shadow-black/20',
           mode === 'sql'
-            ? 'border-success/30 focus-within:border-success/60'
-            : 'border-border focus-within:border-primary/60'
+            ? 'border-success/40 focus-within:border-success'
+            : 'border-border focus-within:border-primary'
         )}
       >
-        <div className="flex items-start gap-2 px-3 pt-2.5">
-          <button
-            type="button"
-            onClick={() => setLocked(mode === 'ask' ? 'sql' : 'ask')}
-            title="Switch between asking and running SQL (Tab)"
-            className={cn(
-              'mt-px flex h-5 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-2xs font-semibold uppercase tracking-wider transition-colors',
-              mode === 'sql' ? 'bg-success/10 text-success' : 'bg-primary/15 text-primary'
-            )}
+        <textarea
+          ref={area}
+          autoFocus
+          rows={1}
+          value={text}
+          spellCheck={mode === 'ask'}
+          onChange={(e) => {
+            setText(e.target.value)
+            setRecall(-1)
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={
+            mode === 'sql'
+              ? `Type SQL to run on ${connectionName}`
+              : `Ask about ${connectionName}, or type SQL`
+          }
+          aria-label="Ask a question or type SQL"
+          className={cn(
+            'block max-h-60 min-h-[44px] w-full resize-none bg-transparent px-3 pt-3 text-sm leading-[22px] text-foreground outline-none placeholder:text-muted-foreground/80',
+            mode === 'sql' ? 'font-mono' : 'font-sans'
+          )}
+        />
+        <div className="flex items-center gap-2 px-2 pb-2 pt-2">
+          <div
+            role="group"
+            aria-label="What the input does"
+            className="flex items-center gap-0.5 rounded-md border border-border p-0.5"
           >
-            {mode === 'sql' ? <CaretRightIcon className="size-3" /> : <AiIcon className="size-3" />}
-            {mode === 'sql' ? 'SQL' : 'Ask'}
-            {!locked && text.trim() && <span className="font-normal opacity-50">auto</span>}
-          </button>
-          <textarea
-            ref={area}
-            autoFocus
-            rows={1}
-            value={text}
-            spellCheck={mode === 'ask'}
-            onChange={(e) => {
-              setText(e.target.value)
-              setRecall(-1)
-            }}
-            onKeyDown={onKeyDown}
-            placeholder={`Ask about ${connectionName}, or type SQL`}
-            aria-label="Ask a question or type SQL"
-            className={cn(
-              'max-h-60 min-h-[22px] flex-1 resize-none bg-transparent text-sm leading-[22px] text-foreground outline-none placeholder:text-muted-foreground/50',
-              mode === 'sql' ? 'font-mono' : 'font-sans'
+            {MODES.map(({ mode: m, label, hint, Icon }) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                title={`${hint} (Tab switches)`}
+                onClick={() => {
+                  setLocked(m)
+                  area.current?.focus()
+                }}
+                className={cn(
+                  'flex h-6 items-center gap-1.5 rounded px-2 font-mono text-xs transition-colors',
+                  mode === m
+                    ? cn('font-medium', MODE_TINT[m])
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                )}
+              >
+                <Icon className="size-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+            {!locked && text.trim() && (
+              <span>{mode === 'sql' ? 'Looks like SQL' : 'Looks like a question'}</span>
             )}
-          />
-        </div>
-        <div className="flex items-center gap-2 px-2 pb-1.5 pt-1">
+            <Kbd>⇥</Kbd>
+            to switch
+          </span>
           {!provider && <ProviderPill />}
           <button
             type="button"
             onClick={submit}
             disabled={!text.trim() || blocked}
-            aria-label={mode === 'sql' ? 'Run SQL' : 'Ask'}
             className={cn(
-              'ml-auto flex size-6 items-center justify-center rounded-md transition-colors disabled:opacity-30',
+              'ml-auto flex h-7 items-center gap-1.5 rounded-md pl-2.5 pr-2 font-mono text-xs font-medium transition-colors disabled:bg-muted disabled:text-muted-foreground',
               mode === 'sql'
-                ? 'bg-success/90 text-black hover:bg-success'
+                ? 'bg-success text-success-foreground hover:bg-success/90'
                 : 'bg-primary text-primary-foreground hover:bg-primary/90'
             )}
           >
-            <ArrowUpIcon className="size-3.5" />
+            {mode === 'sql' ? 'Run' : 'Ask'}
+            <ReturnKeyIcon className="size-3.5" />
           </button>
         </div>
       </div>
-      <div className="mt-1.5 flex items-center gap-3 px-1 text-2xs text-muted-foreground/60">
+      <div className="mt-2 flex items-center gap-3 px-1 text-2xs text-muted-foreground">
         {blocked && text.trim() ? (
-          <span className="text-warning/80">
+          <span className="text-warning">
             {provider
               ? 'Still answering the last question. SQL runs meanwhile.'
               : 'Connect an AI to ask questions. SQL still runs without one.'}
           </span>
         ) : (
           <>
-            <span>
-              <Kbd>↵</Kbd> {mode === 'sql' ? 'run' : 'ask'}
-            </span>
-            <span>
-              <Kbd>⇥</Kbd> {mode === 'sql' ? 'ask instead' : 'SQL instead'}
-            </span>
-            <span>
+            <span className="flex items-center gap-1.5">
               <Kbd>↑</Kbd> previous
             </span>
-            <span>
-              <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
-              <Kbd>T</Kbd> new ask
+            <span className="flex items-center gap-1.5">
+              <span className="flex gap-0.5">
+                <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+                <Kbd>T</Kbd>
+              </span>
+              new ask
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>esc</Kbd> {locked ? 'auto-detect' : 'leave'}
             </span>
           </>
         )}
-        <span className="ml-auto">
+        <span className="ml-auto truncate">
           AI-written SQL that only reads runs on its own. Writes wait for you.
         </span>
       </div>

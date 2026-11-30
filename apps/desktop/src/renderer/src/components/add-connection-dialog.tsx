@@ -504,7 +504,7 @@ export function AddConnectionDialog({
         <div className="grid min-h-0 flex-1 grid-cols-[176px_1fr]">
           <nav
             aria-label="Database type"
-            className="flex flex-col gap-0.5 border-r bg-muted/30 p-2"
+            className="flex flex-col gap-0.5 border-r bg-muted/50 p-2"
           >
             {DB_TYPE_OPTIONS.map(({ type, Icon, beta }) => (
               <button
@@ -514,8 +514,8 @@ export function AddConnectionDialog({
                 onClick={() => handleDbTypeChange(type)}
                 className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                   dbType === type
-                    ? 'bg-accent font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-background font-medium text-foreground shadow-sm ring-1 ring-border'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 <Icon className="size-4 shrink-0" />

@@ -34,7 +34,7 @@ export function AskGrid({ result }: { result: AskResult }) {
       <table className="w-full border-collapse font-mono text-xs tabular-nums">
         <thead className="sticky top-0 z-10 bg-card">
           <tr>
-            <th className="w-10 border-b border-border/60 px-2 py-1.5 text-right font-normal text-muted-foreground/50">
+            <th className="w-10 border-b border-border/60 px-2 py-1.5 text-right font-normal text-muted-foreground">
               #
             </th>
             {result.columns.map((c, i) => (
@@ -47,7 +47,7 @@ export function AskGrid({ result }: { result: AskResult }) {
               >
                 {c.name}
                 {c.type && (
-                  <span className="ml-1.5 font-normal text-muted-foreground/40">{c.type}</span>
+                  <span className="ml-1.5 font-normal text-muted-foreground/70">{c.type}</span>
                 )}
               </th>
             ))}
@@ -56,7 +56,7 @@ export function AskGrid({ result }: { result: AskResult }) {
         <tbody>
           {rows.map((row, r) => (
             <tr key={r} className="hover:bg-muted/40">
-              <td className="border-b border-border/30 px-2 py-1 text-right text-muted-foreground/40">
+              <td className="border-b border-border/30 px-2 py-1 text-right text-muted-foreground/70">
                 {r + 1}
               </td>
               {result.columns.map((c, i) => {
@@ -71,7 +71,7 @@ export function AskGrid({ result }: { result: AskResult }) {
                     title={value == null ? undefined : formatCell(value)}
                   >
                     {value == null ? (
-                      <span className="text-muted-foreground/40 italic">null</span>
+                      <span className="text-muted-foreground/70 italic">null</span>
                     ) : (
                       formatCell(value)
                     )}
