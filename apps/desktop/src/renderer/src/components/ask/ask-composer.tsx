@@ -305,6 +305,9 @@ export const AskComposer = forwardRef<AskComposerHandle, AskComposerProps>(funct
               </span>
               new ask
             </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>esc</Kbd> {locked ? 'auto-detect' : 'leave'}
+            </span>
           </>
         )}
         <span className="ml-auto truncate">
