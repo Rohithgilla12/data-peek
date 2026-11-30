@@ -193,6 +193,11 @@ describe('escapeSQLValue', () => {
       expect(escapeSQLValue(date, 'time')).toBe("'10:30:00.000'")
     })
 
+    it('writes a MySQL datetime as its local wall-clock value', () => {
+      const date = new Date(2024, 0, 15, 10, 0, 0)
+      expect(escapeSQLValue(date, 'datetime', 'mysql')).toBe("'2024-01-15 10:00:00'")
+    })
+
     it('should handle string dates', () => {
       expect(escapeSQLValue('2024-01-15', 'date')).toBe("'2024-01-15'")
       expect(escapeSQLValue('2024-01-15 10:30:00', 'timestamp')).toBe("'2024-01-15 10:30:00'")
