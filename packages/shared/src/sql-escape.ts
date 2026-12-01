@@ -201,6 +201,10 @@ export function escapeSQLValue(
     lowerType.includes("timestamp")
   ) {
     if (value instanceof Date) {
+      // mysql2 returns an Invalid Date for zero dates ('0000-00-00 00:00:00').
+      if (Number.isNaN(value.getTime())) {
+        return "NULL";
+      }
       if (dialect === "mysql" && lowerType !== "date") {
         return `'${mysqlDateTime(value)}'`;
       }
