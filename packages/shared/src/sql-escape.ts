@@ -119,6 +119,20 @@ function quoteString(value: string, dialect: SQLDialect): string {
   return `'${escaped.replace(/'/g, "''")}'`;
 }
 
+/**
+ * MySQL rejects the `T...Z` ISO form for DATETIME and TIMESTAMP. mysql2 builds a Date
+ * from the local wall-clock value, so local time gives back the stored value.
+ */
+function mysqlDateTime(date: Date): string {
+  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+  const ms = date.getMilliseconds();
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+    (ms ? `.${pad(ms, 3)}` : "")
+  );
+}
+
 export function escapeSQLValue(
   value: unknown,
   dataType: string,
@@ -187,6 +201,13 @@ export function escapeSQLValue(
     lowerType.includes("timestamp")
   ) {
     if (value instanceof Date) {
+      // mysql2 returns an Invalid Date for zero dates ('0000-00-00 00:00:00').
+      if (Number.isNaN(value.getTime())) {
+        return "NULL";
+      }
+      if (dialect === "mysql" && lowerType !== "date") {
+        return `'${mysqlDateTime(value)}'`;
+      }
       const isoString = value.toISOString();
       if (lowerType === "date") {
         return `'${isoString.split("T")[0]}'`;
