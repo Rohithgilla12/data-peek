@@ -27,7 +27,7 @@
 | **Beautiful & Modern** | Dark and light themes with a clean, distraction-free UI. |
 | **Privacy-First** | No telemetry, no tracking. Your data stays on your machine. |
 | **Secure** | Connection credentials are encrypted locally. |
-| **Pay Once, Own Forever** | No subscriptions. One-time purchase with 1 year of updates. |
+| **Keep What You Paid For** | $29 a year for updates. Stop renewing and your version keeps working. |
 
 ---
 
@@ -39,12 +39,12 @@ For side projects, learning, open source, students, educators, non-profits, and 
 - AI on your Claude Code, Codex, or Antigravity plan, or your own key
 - All future updates
 
-### Pro — $29, one-time
+### Pro — $29/year
 Needed for commercial use at a for-profit company of two or more people, or as a freelancer or agency billing clients:
 - Everything in Personal
 - Commercial use at work and for clients
-- 1 year of updates, then the version you have keeps working forever (perpetual fallback)
-- Renew only when you want newer versions
+- All updates while you renew
+- Stop renewing and the version you have keeps working forever (perpetual fallback)
 - 3 device activations
 
 See [LICENSE.md](../LICENSE.md) for the full terms.
@@ -438,7 +438,7 @@ For various marketing contexts:
 > data-peek is a lightweight database client with AI assistance, modern UI, and features like ER diagrams and query plans — without the bloat.
 
 **Long (50 words):**
-> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no subscriptions, no bloat. Pay once, own forever. Available for macOS, Windows, and Linux.
+> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no bloat. Free for personal use, $29 a year for work. Available for macOS, Windows, and Linux.
 
 ---
 

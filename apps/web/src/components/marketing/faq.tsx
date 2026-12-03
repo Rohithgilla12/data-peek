@@ -31,7 +31,7 @@ const faqs = [
   },
   {
     q: 'What does "perpetual fallback" mean?',
-    a: "A Pro license includes one year of updates. If you don't renew, the version you have keeps working forever. Renew whenever you want new features.",
+    a: "Pro is $29 a year, and each year includes all updates. If you stop renewing, the version you have keeps working forever. Renew whenever you want new features.",
   },
   {
     q: "I reinstalled my OS and hit the device limit. What now?",

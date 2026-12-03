@@ -222,8 +222,8 @@ export default function DownloadPage() {
                     Go Pro
                   </h2>
                   <p className="text-sm sm:text-base text-(--color-text-secondary) font-mono leading-relaxed opacity-80 mb-8">
-                    Use data-peek at work and for clients with a one-time
-                    payment. Includes a year of updates and 3 devices.
+                    Use data-peek at work and for clients for $29 a year,
+                    on 3 devices. Stop renewing and your version keeps working.
                   </p>
                 </div>
                 <Button

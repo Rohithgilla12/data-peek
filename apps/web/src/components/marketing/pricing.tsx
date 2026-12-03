@@ -37,16 +37,16 @@ const personal: TierShape = {
 const pro: TierShape = {
   name: "Pro",
   price: formatUsd(PRO_PRICE_CENTS),
-  priceMeta: "one-time",
+  priceMeta: "/ year",
   oldPrice: "$99",
   badge: "70% off",
   tagline: "Commercial use inside a for-profit team.",
   features: [
     "Everything in Personal",
     "Commercial use at work & for clients",
-    "1 year of updates included",
+    "Updates while you renew",
     "3 device activations",
-    "Perpetual fallback license",
+    "Stop renewing, keep your version",
     "30-day money-back guarantee",
   ],
 };
@@ -184,15 +184,15 @@ export function Pricing() {
               Free for personal use.
               <br />
               <span className="text-[var(--n-fg-muted)]">
-                Pay once for work.
+                $29 a year for work.
               </span>
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-[14px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[48ch]">
-              No seats, no subscriptions dressed up as perpetual licenses, no
-              telemetry checking whether you&apos;re still allowed to use the
-              thing you bought.
+              No seats and no lock-in. Stop renewing and the version you have
+              keeps working, with no telemetry checking whether you&apos;re
+              still allowed to use it.
             </p>
           </div>
         </div>
