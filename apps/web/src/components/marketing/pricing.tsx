@@ -190,9 +190,10 @@ export function Pricing() {
           </div>
           <div className="lg:col-span-5">
             <p className="text-[14px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[48ch]">
-              No seats and no lock-in. Stop renewing and the version you have
-              keeps working, with no telemetry checking whether you&apos;re
-              still allowed to use it.
+              The yearly price covers what keeps data-peek running: the Apple
+              developer fee, code signing, email, and the licence servers. No
+              seats and no lock-in. Stop renewing and the version you have
+              keeps working.
             </p>
           </div>
         </div>
