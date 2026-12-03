@@ -37,7 +37,7 @@ const personal: TierShape = {
 const pro: TierShape = {
   name: "Pro",
   price: formatUsd(PRO_PRICE_CENTS),
-  priceMeta: "/ year",
+  priceMeta: "one-time",
   oldPrice: "$99",
   badge: "70% off",
   tagline: "Commercial use inside a for-profit team.",

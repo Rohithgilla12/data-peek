@@ -33,33 +33,21 @@
 
 ## Pricing
 
-### Free Tier
-Get started at no cost:
-- 2 database connections
-- 50 query history items
-- 3 editor tabs
-- 1 schema for ER diagrams
-- CSV/JSON export
+### Personal — Free
+For side projects, learning, open source, students, educators, non-profits, and solo founders:
+- **Every feature included**: unlimited connections, history, tabs, and ER diagrams, inline editing, and query plans (EXPLAIN/ANALYZE)
+- AI on your Claude Code, Codex, or Antigravity plan, or your own key
+- All future updates
 
-### Pro License — ~~$99~~ $29 (Early Bird)
-Unlock everything:
-- **Unlimited** connections
-- **Unlimited** query history
-- **Unlimited** tabs
-- **Unlimited** ER diagrams
-- Inline data editing (INSERT/UPDATE/DELETE)
-- Query execution plans (EXPLAIN/ANALYZE)
+### Pro — $29, one-time
+Needed for commercial use at a for-profit company of two or more people, or as a freelancer or agency billing clients:
+- Everything in Personal
+- Commercial use at work and for clients
+- 1 year of updates, then the version you have keeps working forever (perpetual fallback)
+- Renew only when you want newer versions
 - 3 device activations
-- 1 year of updates
-- **Pay once, use forever**
 
-### Cloud (Coming Soon)
-For power users and teams:
-- Everything in Pro
-- Sync connections across devices
-- Cloud-saved queries
-- Team sharing
-- ~$5-8/month
+See [LICENSE.md](../LICENSE.md) for the full terms.
 
 ---
 

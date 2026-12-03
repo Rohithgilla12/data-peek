@@ -222,8 +222,8 @@ export default function DownloadPage() {
                     Go Pro
                   </h2>
                   <p className="text-sm sm:text-base text-(--color-text-secondary) font-mono leading-relaxed opacity-80 mb-8">
-                    Unlock advanced intelligence, performance telemetry, and
-                    professional data tools with a one-time payment.
+                    Use data-peek at work and for clients with a one-time
+                    payment. Includes a year of updates and 3 devices.
                   </p>
                 </div>
                 <Button
