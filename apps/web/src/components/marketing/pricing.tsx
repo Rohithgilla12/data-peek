@@ -37,16 +37,16 @@ const personal: TierShape = {
 const pro: TierShape = {
   name: "Pro",
   price: formatUsd(PRO_PRICE_CENTS),
-  priceMeta: "/ year",
+  priceMeta: "1 year of updates",
   oldPrice: "$99",
   badge: "70% off",
   tagline: "Commercial use inside a for-profit team.",
   features: [
     "Everything in Personal",
     "Commercial use at work & for clients",
-    "Updates while you renew",
+    "Every update for 12 months",
     "3 device activations",
-    "Stop renewing, keep your version",
+    "Your version keeps working forever",
     "30-day money-back guarantee",
   ],
 };
@@ -184,16 +184,17 @@ export function Pricing() {
               Free for personal use.
               <br />
               <span className="text-[var(--n-fg-muted)]">
-                $29 a year for work.
+                Pay once a year for work.
               </span>
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-[14px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[48ch]">
-              The yearly price covers what keeps data-peek running: the Apple
-              developer fee, code signing, email, and the licence servers. No
-              seats and no lock-in. Stop renewing and the version you have
-              keeps working.
+              One payment gets you a year of updates. After that, the version
+              you have keeps working forever, and you buy again only when you
+              want newer releases. Nothing renews automatically. The price
+              covers the Apple developer fee, code signing, email, and the
+              licence servers.
             </p>
           </div>
         </div>

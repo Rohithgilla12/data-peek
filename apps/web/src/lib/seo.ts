@@ -4,7 +4,7 @@ export const SITE_CONFIG = {
   name: "data-peek",
   title: "data-peek | Fast PostgreSQL Client for Developers",
   description:
-    "A lightning-fast, beautiful PostgreSQL desktop client. Query, explore, and edit your data with a keyboard-first experience. No bloat, no telemetry.",
+    "A lightning-fast, beautiful PostgreSQL desktop client. Query, explore, and edit your data with a keyboard-first experience. No bloat, no subscriptions.",
   url: "https://www.datapeek.dev",
   ogImage: "https://www.datapeek.dev/og-image.png",
   twitterHandle: "@gillarohith",
