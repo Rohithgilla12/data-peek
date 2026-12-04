@@ -27,39 +27,27 @@
 | **Beautiful & Modern** | Dark and light themes with a clean, distraction-free UI. |
 | **Privacy-First** | No telemetry, no tracking. Your data stays on your machine. |
 | **Secure** | Connection credentials are encrypted locally. |
-| **Pay Once, Own Forever** | No subscriptions. One-time purchase with 1 year of updates. |
+| **Pay Once, Keep It Forever** | $29 gets a year of updates. Nothing renews automatically, and your version keeps working after the year. |
 
 ---
 
 ## Pricing
 
-### Free Tier
-Get started at no cost:
-- 2 database connections
-- 50 query history items
-- 3 editor tabs
-- 1 schema for ER diagrams
-- CSV/JSON export
+### Personal — Free
+For side projects, learning, open source, students, educators, non-profits, and solo founders:
+- **Every feature included**: unlimited connections, history, tabs, and ER diagrams, inline editing, and query plans (EXPLAIN/ANALYZE)
+- AI on your Claude Code, Codex, or Antigravity plan, or your own key
+- All future updates
 
-### Pro License — ~~$99~~ $29 (Early Bird)
-Unlock everything:
-- **Unlimited** connections
-- **Unlimited** query history
-- **Unlimited** tabs
-- **Unlimited** ER diagrams
-- Inline data editing (INSERT/UPDATE/DELETE)
-- Query execution plans (EXPLAIN/ANALYZE)
+### Pro — $29, includes 1 year of updates
+Needed for commercial use at a for-profit company of two or more people, or as a freelancer or agency billing clients:
+- Everything in Personal
+- Commercial use at work and for clients
+- 1 year of updates, then the version you have keeps working forever (perpetual fallback)
+- No auto-renewal: buy again whenever you want newer versions
 - 3 device activations
-- 1 year of updates
-- **Pay once, use forever**
 
-### Cloud (Coming Soon)
-For power users and teams:
-- Everything in Pro
-- Sync connections across devices
-- Cloud-saved queries
-- Team sharing
-- ~$5-8/month
+See [LICENSE.md](../LICENSE.md) for the full terms.
 
 ---
 
@@ -450,7 +438,7 @@ For various marketing contexts:
 > data-peek is a lightweight database client with AI assistance, modern UI, and features like ER diagrams and query plans — without the bloat.
 
 **Long (50 words):**
-> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no subscriptions, no bloat. Pay once, own forever. Available for macOS, Windows, and Linux.
+> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no subscriptions, no bloat. Free for personal use, $29 for a year of updates for work. Available for macOS, Windows, and Linux.
 
 ---
 

@@ -37,16 +37,16 @@ const personal: TierShape = {
 const pro: TierShape = {
   name: "Pro",
   price: formatUsd(PRO_PRICE_CENTS),
-  priceMeta: "/ year",
+  priceMeta: "1 year of updates",
   oldPrice: "$99",
   badge: "70% off",
   tagline: "Commercial use inside a for-profit team.",
   features: [
     "Everything in Personal",
     "Commercial use at work & for clients",
-    "1 year of updates included",
+    "Every update for 12 months",
     "3 device activations",
-    "Perpetual fallback license",
+    "Your version keeps working forever",
     "30-day money-back guarantee",
   ],
 };
@@ -184,15 +184,17 @@ export function Pricing() {
               Free for personal use.
               <br />
               <span className="text-[var(--n-fg-muted)]">
-                Pay once for work.
+                Pay once a year for work.
               </span>
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-[14px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[48ch]">
-              No seats, no subscriptions dressed up as perpetual licenses, no
-              telemetry checking whether you&apos;re still allowed to use the
-              thing you bought.
+              One payment gets you a year of updates. After that, the version
+              you have keeps working forever, and you buy again only when you
+              want newer releases. Nothing renews automatically. The price
+              covers the Apple developer fee, code signing, email, and the
+              licence servers.
             </p>
           </div>
         </div>

@@ -8,7 +8,7 @@ import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 export const metadata: Metadata = generateSeoMetadata({
   title: "Pricing",
   description:
-    "data-peek is free for personal use. Buy a Pro license for commercial use — one payment, 1 year of updates, perpetual fallback license. No seats, no subscriptions.",
+    "data-peek is free for personal use. Pro for commercial use is one $29 payment for a year of updates on 3 devices. Your version keeps working forever, and nothing renews automatically.",
   keywords: [
     "data-peek pricing",
     "data-peek license",
