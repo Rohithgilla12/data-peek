@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <title>data-peek: ClickHouse</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: 'Geist Variable';
+        src: url('fonts/geist.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: 'Geist Mono Variable';
+        src: url('fonts/geist-mono.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      :root {
+        --bg: #101216;
+        --raised: #171a20;
+        --fg: #ebecee;
+        --muted: #9aa0ad;
+        --accent: #6b8cf5;
+        --accent-deep: #3b52c4;
+        --success: #4ade80;
+        --destructive: #f2555a;
+        --hairline: #2a2f3a;
+        --accent-glow: rgba(59, 82, 196, 0.22);
+        --accent-soft: rgba(107, 140, 245, 0.14);
+        --accent-line: rgba(107, 140, 245, 0.42);
+        --success-soft: rgba(74, 222, 128, 0.12);
+        --success-line: rgba(74, 222, 128, 0.36);
+        --shadow: rgba(0, 0, 0, 0.56);
+        --lh: 42px;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      #stage {
+        position: relative;
+        width: 1920px;
+        height: 1200px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: 'Geist Variable', sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .mono {
+        font-family: 'Geist Mono Variable', monospace;
+        font-variant-ligatures: none;
+        font-variant-numeric: tabular-nums;
+      }
+      #scene {
+        position: absolute;
+        inset: 0;
+      }
+      .glow {
+        position: absolute;
+        width: 1600px;
+        height: 1600px;
+        left: 160px;
+        top: -420px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--accent-glow) 0%, rgba(59, 82, 196, 0) 62%);
+        pointer-events: none;
+      }
+      .dotgrid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(154, 160, 173, 0.13) 2px, transparent 2px);
+        background-size: 56px 56px;
+        pointer-events: none;
+      }
+      .ic {
+        display: block;
+        flex: 0 0 auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .ic-fill {
+        fill: currentColor;
+        stroke: none;
+      }
+
+      /* Window shell: >= 84px safe margin on all sides */
+      .window {
+        position: absolute;
+        left: 96px;
+        top: 84px;
+        width: 1728px;
+        height: 1032px;
+        background: var(--bg);
+        border: 3px solid var(--hairline);
+        border-radius: 20px;
+        box-shadow: 0 50px 140px var(--shadow);
+        overflow: hidden;
+      }
+
+      /* Titlebar (64px) */
+      .titlebar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 28px;
+        background: var(--raised);
+        border-bottom: 2px solid var(--hairline);
+      }
+      .dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--muted);
+        opacity: 0.3;
+      }
+      .vsep {
+        width: 2px;
+        height: 28px;
+        margin: 0 10px 0 14px;
+        background: var(--hairline);
+      }
+      .conn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 26px;
+        font-weight: 500;
+        color: var(--fg);
+      }
+      .live {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+      .dialect-pill {
+        margin-left: 6px;
+        padding: 3px 12px;
+        border-radius: 8px;
+        border: 2px solid var(--hairline);
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 26px;
+        line-height: 1.2;
+      }
+      .tb-right {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--muted);
+        font-size: 26px;
+      }
+      .brand-mark {
+        width: 28px;
+        height: 28px;
+        display: block;
+      }
+
+      /* Editor toolbar (68px) */
+      .toolbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 64px;
+        height: 68px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 28px;
+        background: var(--bg);
+        border-bottom: 2px solid var(--hairline);
+      }
+      .btn-run {
+        position: relative;
+        height: 46px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 14px 0 18px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: var(--bg);
+        font-size: 26px;
+        font-weight: 600;
+        overflow: visible;
+      }
+      .btn-run .ic-fill {
+        width: 20px;
+        height: 20px;
+      }
+      .run-kbd {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 9px;
+        border-radius: 6px;
+        background: rgba(16, 18, 22, 0.22);
+        color: var(--bg);
+        font-size: 26px;
+        font-weight: 600;
+        line-height: 1.15;
+      }
+      .kbd-ring {
+        position: absolute;
+        inset: -8px;
+        border-radius: 12px;
+        border: 3px solid var(--accent);
+        box-shadow: 0 0 24px rgba(107, 140, 245, 0.65);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .btn-ghost {
+        height: 46px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: 2px solid var(--hairline);
+        color: var(--muted);
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .btn-ghost .ic {
+        width: 22px;
+        height: 22px;
+      }
+      .btn-analyze-top {
+        color: var(--accent);
+        border-color: var(--accent-line);
+        background: var(--accent-soft);
+      }
+      .tab-label {
+        margin-left: auto;
+        font-size: 26px;
+        color: var(--muted);
+      }
+
+      /* SQL Editor (248px) */
+      .editor {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 132px;
+        height: 248px;
+        background: var(--bg);
+        border-bottom: 2px solid var(--hairline);
+        overflow: hidden;
+      }
+      .gutter {
+        position: absolute;
+        left: 0;
+        top: 19px;
+        width: 72px;
+        text-align: right;
+        font-size: 26px;
+        line-height: var(--lh);
+        color: var(--muted);
+      }
+      .gutter div {
+        height: var(--lh);
+      }
+      .code {
+        position: absolute;
+        left: 100px;
+        top: 19px;
+        font-size: 28px;
+        line-height: var(--lh);
+        color: var(--fg);
+      }
+      .code .line {
+        height: var(--lh);
+        white-space: pre;
+      }
+      .code .kw {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .code .fn {
+        color: var(--success);
+        font-weight: 500;
+      }
+      .code .num {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .code .pn {
+        color: var(--muted);
+      }
+      #caret {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 16px;
+        height: 34px;
+        background: var(--accent);
+        border-radius: 2px;
+        box-shadow: 0 0 18px rgba(107, 140, 245, 0.55);
+      }
+
+      /* Results area (646px: y 380..1026 inside window) */
+      .results-area {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 380px;
+        height: 646px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+
+      /* Empty state */
+      .empty-state {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        text-align: center;
+      }
+      .empty-icon {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        background: var(--raised);
+        border: 2px solid var(--hairline);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+      }
+      .empty-icon .ic-fill {
+        width: 28px;
+        height: 28px;
+        margin-left: 4px;
+      }
+      .empty-title {
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        color: var(--fg);
+      }
+      .empty-hint {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 26px;
+        color: var(--muted);
+      }
+      .kbd {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 7px;
+        border: 2px solid var(--hairline);
+        background: var(--raised);
+        color: var(--fg);
+        font-size: 26px;
+        line-height: 1.2;
+      }
+
+      /* Scan sweep */
+      #scanLine {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 3px;
+        background: var(--accent);
+        box-shadow: 0 0 20px var(--accent);
+        transform-origin: 0 50%;
+        opacity: 0;
+        z-index: 6;
+      }
+
+      /* Results grid viewport */
+      .results-view {
+        position: absolute;
+        inset: 0;
+      }
+      .grid-wrap {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 582px;
+        overflow: hidden;
+      }
+      .grid-head,
+      .grid-row {
+        display: grid;
+        grid-template-columns: 356px 550px 366px 394px;
+        align-items: center;
+        padding: 0 28px;
+      }
+      .grid-head {
+        height: 64px;
+        background: var(--raised);
+        border-bottom: 2px solid var(--hairline);
+      }
+      .col-h {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        white-space: nowrap;
+      }
+      .col-h.num {
+        justify-content: flex-end;
+      }
+      .col-name {
+        font-size: 26px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+      .type-badge {
+        padding: 2px 9px;
+        border-radius: 7px;
+        border: 2px solid var(--hairline);
+        background: var(--bg);
+        font-size: 26px;
+        line-height: 1.15;
+        font-weight: 500;
+      }
+      .type-badge.t-num {
+        color: var(--accent);
+        border-color: var(--accent-line);
+      }
+      .type-badge.t-str {
+        color: var(--success);
+        border-color: var(--success-line);
+      }
+      .type-badge.t-dt {
+        color: var(--muted);
+      }
+      .grid-row {
+        height: 74px;
+        font-size: 26px;
+        border-bottom: 1px solid var(--hairline);
+        color: var(--fg);
+      }
+      .grid-row .c-dt {
+        color: var(--muted);
+      }
+      .grid-row .c-num {
+        text-align: right;
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .grid-row .c-dec {
+        text-align: right;
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      /* Results footer (64px) */
+      .results-footer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 582px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 28px;
+        background: var(--raised);
+        border-top: 2px solid var(--hairline);
+        z-index: 4;
+      }
+      .footer-left {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 26px;
+      }
+      .status-rows {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--fg);
+        font-weight: 500;
+      }
+      .status-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+      .status-ms {
+        color: var(--muted);
+      }
+      .footer-analyze {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 18px;
+        border-radius: 10px;
+        border: 2px solid var(--hairline);
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .footer-analyze .ic {
+        width: 22px;
+        height: 22px;
+        color: var(--accent);
+      }
+      .footer-analyze.active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      /* Performance Analysis panel (296px: y 350..646 inside results-area) */
+      .perf-panel {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 350px;
+        height: 296px;
+        background: var(--raised);
+        border-top: 2px solid var(--hairline);
+        z-index: 5;
+      }
+      .perf-head {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 28px;
+        border-bottom: 2px solid var(--hairline);
+      }
+      .perf-head-left {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .perf-title {
+        font-size: 28px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+      .perf-ok {
+        font-size: 26px;
+        font-weight: 600;
+        color: var(--success);
+      }
+      .perf-time {
+        font-size: 26px;
+        color: var(--muted);
+      }
+      .perf-stats {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        padding: 0 28px;
+        background: var(--bg);
+        border-bottom: 2px solid var(--hairline);
+        border-left: 4px solid var(--accent);
+        font-size: 26px;
+        color: var(--fg);
+        white-space: nowrap;
+      }
+      .perf-stats-text {
+        display: inline-block;
+      }
+      .perf-body {
+        height: 168px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        padding: 0 28px;
+      }
+      .check-circle {
+        width: 58px;
+        height: 58px;
+        border-radius: 50%;
+        background: var(--success-soft);
+        border: 2px solid var(--success-line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--success);
+        flex: 0 0 auto;
+      }
+      .check-circle .ic {
+        width: 30px;
+        height: 30px;
+        stroke-width: 2.6;
+      }
+      .perf-body-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .perf-good {
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+        color: var(--success);
+      }
+      .perf-sub {
+        font-size: 26px;
+        color: var(--muted);
+      }
+
+      /* Pointer (reused from ask-ai / mcp-approval) */
+      #pointer {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 76px;
+        height: 76px;
+        filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+        z-index: 20;
+        pointer-events: none;
+      }
+      #pointer svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #pointer path {
+        fill: var(--fg);
+        stroke: var(--bg);
+        stroke-width: 1.4;
+        stroke-linejoin: round;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="stage"
+      data-composition-id="clickhouse"
+      data-start="0"
+      data-duration="8"
+      data-fps="30"
+      data-width="1920"
+      data-height="1200"
+    >
+      <div id="scene">
+        <div class="glow" id="glow"></div>
+        <div class="dotgrid"></div>
+
+        <section class="window" id="win">
+          <header class="titlebar">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="vsep"></span>
+            <span class="conn">
+              <span class="live"></span>
+              <span>analytics-ch</span>
+              <span class="dialect-pill mono">ClickHouse</span>
+            </span>
+            <div class="tb-right">
+              <img class="brand-mark" src="logo.svg" alt="" width="28" height="28" />
+              <span>data-peek</span>
+            </div>
+          </header>
+
+          <div class="toolbar">
+            <div class="btn-run" id="runBtn">
+              <svg class="ic-fill" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8V4z" /></svg>
+              <span>Run</span>
+              <span class="run-kbd mono" id="runKbd">
+                <span class="kbd-ring" id="kbdRing"></span>
+                ⌘↵
+              </span>
+            </div>
+            <div class="btn-ghost">
+              <svg class="ic" viewBox="0 0 24 24">
+                <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />
+              </svg>
+              <span>Explain</span>
+            </div>
+            <div class="btn-ghost btn-analyze-top">
+              <svg class="ic" viewBox="0 0 24 24">
+                <path d="M3 12h4l3-7 4 14 3-7h4" />
+              </svg>
+              <span>Analyze</span>
+            </div>
+            <span class="tab-label mono">events.sql</span>
+          </div>
+
+          <div class="editor" id="editor">
+            <div class="gutter mono" aria-hidden="true">
+              <div>1</div>
+              <div>2</div>
+              <div>3</div>
+              <div>4</div>
+              <div>5</div>
+            </div>
+            <div class="code mono" id="code">
+              <div class="line" data-line="0"><span class="kw">SELECT</span> <span class="fn">toStartOfHour</span><span class="pn">(</span>event_time<span class="pn">)</span> <span class="kw">AS</span> hour<span class="pn">,</span> event_type<span class="pn">,</span></div>
+              <div class="line" data-line="1">       <span class="fn">count</span><span class="pn">()</span> <span class="kw">AS</span> events<span class="pn">,</span> <span class="fn">sum</span><span class="pn">(</span>amount<span class="pn">)</span> <span class="kw">AS</span> revenue</div>
+              <div class="line" data-line="2"><span class="kw">FROM</span> events <span class="kw">WHERE</span> event_date &gt;= <span class="fn">today</span><span class="pn">()</span> - <span class="num">7</span></div>
+              <div class="line" data-line="3"><span class="kw">GROUP BY</span> hour<span class="pn">,</span> event_type <span class="kw">HAVING</span> <span class="fn">uniqExact</span><span class="pn">(</span>user_id<span class="pn">)</span> &gt;= <span class="num">500</span></div>
+              <div class="line" data-line="4"><span class="kw">ORDER BY</span> hour <span class="kw">DESC LIMIT</span> <span class="num">5</span><span class="pn">;</span></div>
+            </div>
+            <div id="caret"></div>
+          </div>
+
+          <div class="results-area" data-layout-allow-overlap="true">
+            <div class="empty-state" id="emptyState" data-layout-allow-overlap="true">
+              <div class="empty-icon">
+                <svg class="ic-fill" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8V4z" /></svg>
+              </div>
+              <h1 class="empty-title">Write a query to get started</h1>
+              <div class="empty-hint">
+                <span class="kbd mono">⌘↵</span>
+                <span>Run</span>
+              </div>
+            </div>
+
+            <div id="scanLine" data-layout-allow-overlap="true"></div>
+
+            <div class="results-view" id="resultsView" data-layout-allow-overlap="true">
+              <div class="grid-wrap" id="gridWrap" data-layout-allow-overflow="true">
+                <div class="grid-head" id="gridHead">
+                  <div class="col-h">
+                    <span class="col-name">hour</span>
+                    <span class="type-badge t-dt mono">DateTime</span>
+                  </div>
+                  <div class="col-h">
+                    <span class="col-name">event_type</span>
+                    <span class="type-badge t-str mono">LowCardinality(String)</span>
+                  </div>
+                  <div class="col-h num">
+                    <span class="col-name">events</span>
+                    <span class="type-badge t-num mono">UInt64</span>
+                  </div>
+                  <div class="col-h num">
+                    <span class="col-name">revenue</span>
+                    <span class="type-badge t-num mono">Decimal(18, 2)</span>
+                  </div>
+                </div>
+
+                <div class="grid-row mono">
+                  <span class="c-dt">2026-04-12 14:00:00</span>
+                  <span>ingest.batch</span>
+                  <span class="c-num">9007199254740993</span>
+                  <span class="c-dec">14829034.75</span>
+                </div>
+                <div class="grid-row mono">
+                  <span class="c-dt">2026-04-12 13:00:00</span>
+                  <span>checkout.paid</span>
+                  <span class="c-num">9007199254740118</span>
+                  <span class="c-dec">9421805.20</span>
+                </div>
+                <div class="grid-row mono">
+                  <span class="c-dt">2026-04-12 12:00:00</span>
+                  <span>query.execute</span>
+                  <span class="c-num">4829104827164029</span>
+                  <span class="c-dec">6184290.50</span>
+                </div>
+                <div class="grid-row mono">
+                  <span class="c-dt">2026-04-12 11:00:00</span>
+                  <span>export.parquet</span>
+                  <span class="c-num">3194028471920481</span>
+                  <span class="c-dec">4092115.85</span>
+                </div>
+                <div class="grid-row mono">
+                  <span class="c-dt">2026-04-12 10:00:00</span>
+                  <span>webhook.sent</span>
+                  <span class="c-num">1948271048291047</span>
+                  <span class="c-dec">2847190.40</span>
+                </div>
+              </div>
+
+              <div class="results-footer" id="resultsFooter" data-layout-allow-occlusion="true">
+                <div class="footer-left">
+                  <span class="status-rows">
+                    <span class="status-dot"></span>
+                    <span>5 rows returned</span>
+                  </span>
+                  <span class="status-ms mono">42ms</span>
+                </div>
+                <div class="footer-analyze" id="analyzeBtn">
+                  <svg class="ic" viewBox="0 0 24 24">
+                    <path d="M3 12h4l3-7 4 14 3-7h4" />
+                  </svg>
+                  <span>Analyze</span>
+                </div>
+              </div>
+
+              <div class="perf-panel" id="perfPanel" data-layout-allow-occlusion="true">
+                <div class="perf-head">
+                  <div class="perf-head-left">
+                    <span class="perf-title">Performance Analysis</span>
+                    <span class="perf-ok">No issues found</span>
+                  </div>
+                  <span class="perf-time mono">Analyzed in 19ms</span>
+                </div>
+                <div class="perf-stats mono">
+                  <span class="perf-stats-text" id="statsText">query_log, 7 days: 14 runs, p50 38 ms, p95 64 ms, reads 1.2M rows / 48 MB, peak 112 MB</span>
+                </div>
+                <div class="perf-body" id="perfBody">
+                  <div class="check-circle">
+                    <svg class="ic" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
+                  </div>
+                  <div class="perf-body-copy">
+                    <span class="perf-good">Query looks good!</span>
+                    <span class="perf-sub">No performance issues detected in this query.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div id="pointer" data-layout-allow-overflow="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M5 3 L5 19 L9 15 L12 22 L15 20.5 L11.5 14 L18 14 Z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const COMP_ID = 'clickhouse'
+      const stage = document.getElementById('stage')
+      const $ = (id) => document.getElementById(id)
+
+      function rectIn(el) {
+        const s = stage.getBoundingClientRect()
+        const k = s.width / 1920 || 1
+        const r = el.getBoundingClientRect()
+        return {
+          x: (r.left - s.left) / k,
+          y: (r.top - s.top) / k,
+          w: r.width / k,
+          h: r.height / k
+        }
+      }
+
+      // Split text nodes inside each SQL line into per-character spans so syntax colors stay intact
+      // and the block cursor tracks every typed glyph deterministically.
+      function splitSqlChars(codeEl) {
+        const glyphs = []
+        const lines = Array.from(codeEl.querySelectorAll('.line'))
+        for (const line of lines) {
+          const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+          const textNodes = []
+          let node = walker.nextNode()
+          while (node) {
+            textNodes.push(node)
+            node = walker.nextNode()
+          }
+          for (const tn of textNodes) {
+            const frag = document.createDocumentFragment()
+            for (const ch of tn.nodeValue) {
+              const span = document.createElement('span')
+              span.textContent = ch
+              frag.appendChild(span)
+              glyphs.push({ span, line })
+            }
+            tn.parentNode.replaceChild(frag, tn)
+          }
+        }
+        return glyphs
+      }
+
+      function build() {
+        const editorRect = rectIn($('editor'))
+        const codeRect = rectIn($('code'))
+        const firstLine = $('code').querySelector('.line')
+        const firstLineRect = rectIn(firstLine)
+        const caretStartX = codeRect.x - editorRect.x
+        const caretOffsetY = 4
+        const caretStartY = firstLineRect.y - editorRect.y + caretOffsetY
+
+        const glyphs = splitSqlChars($('code'))
+        const glyphMetrics = glyphs.map(({ span, line }) => {
+          const gr = rectIn(span)
+          const lr = rectIn(line)
+          return {
+            span,
+            x: gr.x + gr.w - editorRect.x + 2,
+            y: lr.y - editorRect.y + caretOffsetY
+          }
+        })
+
+        const analyzeRect = rectIn($('analyzeBtn'))
+        const POINTER_TIP = { xPercent: -20.83, yPercent: -12.5 }
+        const TIP_ORIGIN = '20.83% 12.5%'
+
+        const tl = gsap.timeline({ paused: true })
+
+        // Ambient radial glow breathing over full 8.0s loop (matches at t=0 and t=8)
+        tl.fromTo(
+          '#glow',
+          { scale: 1, opacity: 0.85 },
+          { scale: 1.07, opacity: 1, duration: 4, ease: 'sine.inOut', yoyo: true, repeat: 1 },
+          0
+        )
+
+        // Frame-0 baseline state
+        tl.set(
+          glyphMetrics.map((g) => g.span),
+          { opacity: 0 },
+          0
+        )
+        tl.set('#caret', { x: caretStartX, y: caretStartY, opacity: 1 }, 0)
+        tl.set('#emptyState', { autoAlpha: 1, y: 0 }, 0)
+        tl.set('#resultsView', { autoAlpha: 0 }, 0)
+        tl.set('#gridWrap', { height: 582 }, 0)
+        tl.set('#gridHead', { opacity: 0, y: 10 }, 0)
+        tl.set('.grid-row', { autoAlpha: 0, y: 14 }, 0)
+        tl.set('#resultsFooter', { opacity: 0, y: 16 }, 0)
+        tl.set('#perfPanel', { autoAlpha: 0, y: 296 }, 0)
+        tl.set('#statsText', { clipPath: 'inset(0 100% 0 0)' }, 0)
+        tl.set('#perfBody', { opacity: 0, y: 10 }, 0)
+        tl.set('#scanLine', { opacity: 0, scaleX: 0 }, 0)
+        tl.set('#runBtn', { scale: 1 }, 0)
+        tl.set('#kbdRing', { opacity: 0, scale: 1 }, 0)
+        tl.set('#analyzeBtn', { borderColor: '#2a2f3a', backgroundColor: '#101216' }, 0)
+        tl.set(
+          '#pointer',
+          { ...POINTER_TIP, x: 1860, y: 1260, scale: 1, transformOrigin: TIP_ORIGIN },
+          0
+        )
+
+        // Beat 1 (0.0-0.4s): Opening anchor with crisp cursor blink
+        tl.set('#caret', { opacity: 0 }, 0.18)
+        tl.set('#caret', { opacity: 1 }, 0.34)
+
+        // Beat 2 (0.4-2.4s): Glyph-by-glyph ClickHouse SQL typing + Run trigger
+        const typeStart = 0.42
+        const typeDuration = 1.56
+        const perChar = typeDuration / glyphMetrics.length
+        glyphMetrics.forEach((g, idx) => {
+          const at = typeStart + idx * perChar
+          tl.set(g.span, { opacity: 1 }, at)
+          tl.set('#caret', { x: g.x, y: g.y }, at)
+        })
+
+        // ⌘↵ flash & Run press
+        tl.fromTo(
+          '#kbdRing',
+          { opacity: 0, scale: 1 },
+          {
+            keyframes: [
+              { opacity: 1, scale: 1, duration: 0.08 },
+              { opacity: 0, scale: 1.18, duration: 0.34, ease: 'power2.out' }
+            ]
+          },
+          2.06
+        )
+        tl.to('#runBtn', { scale: 0.94, duration: 0.08, ease: 'power2.in' }, 2.08)
+        tl.to('#runBtn', { scale: 1, duration: 0.16, ease: 'power2.out' }, 2.16)
+
+        // Transition out empty state + scan line sweep
+        tl.to('#emptyState', { autoAlpha: 0, y: -10, duration: 0.16, ease: 'power2.in' }, 2.2)
+        tl.set('#resultsView', { autoAlpha: 1 }, 2.28)
+        tl.fromTo(
+          '#scanLine',
+          { opacity: 1, scaleX: 0 },
+          { opacity: 1, scaleX: 1, duration: 0.22, ease: 'power3.out' },
+          2.26
+        )
+        tl.to('#scanLine', { opacity: 0, duration: 0.16, ease: 'power2.out' }, 2.48)
+
+        // Beat 3 (2.4-5.0s): Dominant beat — typed headers, 5 exact 64-bit rows, results footer
+        tl.to('#gridHead', { opacity: 1, y: 0, duration: 0.24, ease: 'expo.out' }, 2.4)
+        tl.to(
+          '.grid-row',
+          { autoAlpha: 1, y: 0, duration: 0.34, ease: 'expo.out', stagger: 0.08 },
+          2.5
+        )
+        tl.to('#resultsFooter', { opacity: 1, y: 0, duration: 0.28, ease: 'expo.out' }, 2.96)
+
+        // Subtle cursor rest blink while holding results
+        tl.set('#caret', { opacity: 0 }, 3.55)
+        tl.set('#caret', { opacity: 1 }, 3.95)
+
+        // Beat 4 (5.0-7.2s): Pointer clicks Analyze -> Performance Analysis + query_log strip
+        tl.to(
+          '#pointer',
+          {
+            x: analyzeRect.x + analyzeRect.w * 0.52,
+            y: analyzeRect.y + analyzeRect.h * 0.58,
+            duration: 0.36,
+            ease: 'power3.out'
+          },
+          4.68
+        )
+        tl.to('#pointer', { scale: 0.86, duration: 0.08, ease: 'power2.in' }, 5.06)
+        tl.to(
+          '#analyzeBtn',
+          { borderColor: '#6b8cf5', backgroundColor: 'rgba(107, 140, 245, 0.16)', duration: 0.12 },
+          5.08
+        )
+        tl.to('#pointer', { scale: 1, duration: 0.14, ease: 'power2.out' }, 5.14)
+
+        // Slide Performance Analysis panel open, shift footer up, clip grid cleanly to 3 full rows
+        const lowerRows = Array.from(document.querySelectorAll('.grid-row')).slice(3)
+        tl.to(lowerRows, { autoAlpha: 0, duration: 0.22, ease: 'power2.in' }, 5.16)
+        tl.to('#gridWrap', { height: 286, duration: 0.36, ease: 'expo.out' }, 5.16)
+        tl.to('#resultsFooter', { y: -296, duration: 0.36, ease: 'expo.out' }, 5.16)
+        tl.to('#perfPanel', { autoAlpha: 1, y: 0, duration: 0.36, ease: 'expo.out' }, 5.16)
+        tl.to(
+          '#pointer',
+          { x: 1860, y: 1260, duration: 0.34, ease: 'power2.in' },
+          5.3
+        )
+        tl.to(
+          '#statsText',
+          { clipPath: 'inset(0 0% 0 0)', duration: 0.38, ease: 'expo.out' },
+          5.42
+        )
+        tl.to('#perfBody', { opacity: 1, y: 0, duration: 0.3, ease: 'expo.out' }, 5.56)
+
+        // Beat 5 (7.2-8.0s): Seamless reset back to exact frame-0 state
+        tl.to('#perfPanel', { autoAlpha: 0, y: 296, duration: 0.28, ease: 'power2.in' }, 7.2)
+        tl.to('#resultsFooter', { opacity: 0, duration: 0.22, ease: 'power2.in' }, 7.22)
+        tl.to('#gridHead', { opacity: 0, duration: 0.22, ease: 'power2.in' }, 7.22)
+        tl.to(
+          Array.from(document.querySelectorAll('.grid-row')).slice(0, 3),
+          { autoAlpha: 0, duration: 0.22, ease: 'power2.in' },
+          7.22
+        )
+        tl.to(
+          glyphMetrics.map((g) => g.span),
+          { opacity: 0, duration: 0.22, ease: 'power2.in' },
+          7.22
+        )
+
+        // Restore internal transforms cleanly while hidden
+        tl.set('#resultsView', { autoAlpha: 0 }, 7.5)
+        tl.set('#gridWrap', { height: 582 }, 7.5)
+        tl.set('#gridHead', { y: 10 }, 7.5)
+        tl.set('.grid-row', { autoAlpha: 0, y: 14 }, 7.5)
+        tl.set('#resultsFooter', { y: 16 }, 7.5)
+        tl.set('#statsText', { clipPath: 'inset(0 100% 0 0)' }, 7.5)
+        tl.set('#perfBody', { opacity: 0, y: 10 }, 7.5)
+        tl.set('#analyzeBtn', { borderColor: '#2a2f3a', backgroundColor: '#101216' }, 7.5)
+        tl.set('#caret', { x: caretStartX, y: caretStartY, opacity: 1 }, 7.52)
+
+        // Return empty state cleanly before 7.88s so t=8.0 matches t=0.0 identically
+        tl.fromTo(
+          '#emptyState',
+          { autoAlpha: 0, y: 10 },
+          { autoAlpha: 1, y: 0, duration: 0.3, ease: 'power3.out', immediateRender: false },
+          7.54
+        )
+        tl.set({}, {}, 8.0)
+
+        window.__timelines = window.__timelines || {}
+        window.__timelines[COMP_ID] = tl
+        tl.seek(0)
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(build)
+      } else {
+        build()
+      }
+    </script>
+  </body>
+</html>

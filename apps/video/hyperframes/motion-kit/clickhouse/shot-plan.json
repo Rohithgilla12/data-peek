@@ -1,0 +1,95 @@
+{
+  "category": "ui-demo",
+  "category_note": "Hand-built product UI from repo source (no URL capture). Same dark devtool window chrome, pointer, and kit envelope as ask-ai and hero.",
+  "duration_s": 8,
+  "fps": 30,
+  "canvas": {
+    "w": 1920,
+    "h": 1200,
+    "aspect": "16:10"
+  },
+  "style": "data-peek motion kit: dark devtool, monospace-native, quiet confidence. Single cropped data-peek query window connected to a ClickHouse database.",
+  "palette": [
+    "#101216",
+    "#171a20",
+    "#ebecee",
+    "#9aa0ad",
+    "#6b8cf5",
+    "#3b52c4",
+    "#4ade80",
+    "#f2555a",
+    "#2a2f3a"
+  ],
+  "font": "Geist Variable + Geist Mono Variable (local woff2)",
+  "beats": [0.0, 0.4, 2.4, 5.0, 7.2, 8.0],
+  "poster_s": 6.4,
+  "export": "mp4",
+  "seamless_loop": true,
+  "asset_needs": ["logo.svg", "fonts/geist.woff2", "fonts/geist-mono.woff2"],
+  "block": null,
+  "reused_techniques": {
+    "oversized-cursor": "macOS arrow path from ask-ai/mcp-approval, tip-anchored transform origin, glide then press",
+    "per-glyph-typing": "SQL tokens split into glyph spans while preserving syntax classes; tl.set reveals each glyph and moves the block cursor to its exact measured edge",
+    "clip-reveal": "query_log runtime stats strip reveals cleanly with clip-path inset"
+  },
+  "content": {
+    "layout": {
+      "window": "x 96 to 1824, y 84 to 1116 (>= 84 px safe margin on all sides); titlebar 64, toolbar 68, editor 248, results area 646",
+      "results": "header 64 px + 5 rows x 74 px; footer 64 px pinned at bottom when panel closed, slides up 296 px when Performance Analysis panel opens leaving 3 full rows unclipped above it",
+      "panel": "Performance Analysis 296 px tall: header 64 px, query_log RuntimeStatsStrip 64 px, No-issues body 168 px"
+    },
+    "copy": {
+      "connection": "analytics-ch",
+      "dialect": "ClickHouse",
+      "toolbar": ["Run ⌘↵", "Explain", "Analyze"],
+      "empty_state": "Write a query to get started",
+      "sql": "SELECT toStartOfHour(event_time) AS hour, event_type,\n       count() AS events, sum(amount) AS revenue\nFROM events WHERE event_date >= today() - 7\nGROUP BY hour, event_type HAVING uniqExact(user_id) >= 500\nORDER BY hour DESC LIMIT 5;",
+      "columns": [
+        { "name": "hour", "type": "DateTime" },
+        { "name": "event_type", "type": "LowCardinality(String)" },
+        { "name": "events", "type": "UInt64" },
+        { "name": "revenue", "type": "Decimal(18, 2)" }
+      ],
+      "footer": "5 rows returned · 42ms · Analyze",
+      "perf_header": "Performance Analysis · No issues found · Analyzed in 19ms",
+      "query_log_strip": "query_log, 7 days: 14 runs, p50 38 ms, p95 64 ms, reads 1.2M rows / 48 MB, peak 112 MB",
+      "perf_body": "Query looks good! — No performance issues detected in this query."
+    },
+    "beats": [
+      {
+        "id": "open",
+        "start": 0.0,
+        "end": 0.4,
+        "motion": "Loop anchor: empty ClickHouse query window on analytics-ch with blinking #6b8cf5 block cursor and 'Write a query to get started' empty state"
+      },
+      {
+        "id": "type-and-run",
+        "start": 0.4,
+        "end": 2.4,
+        "motion": "5-line ClickHouse query types glyph-by-glyph with block cursor tracking across lines; ⌘↵ flashes and Run presses; empty state exits and accent scan line sweeps results"
+      },
+      {
+        "id": "results",
+        "start": 2.4,
+        "end": 5.0,
+        "motion": "Dominant beat: column headers with verbatim ClickHouse type badges land, 5 rows with exact 64-bit UInt64 and Decimal(18, 2) values cascade in (expo.out), footer lands with green dot, 5 rows returned, 42ms, and Analyze button"
+      },
+      {
+        "id": "analyze",
+        "start": 5.0,
+        "end": 7.2,
+        "motion": "Pointer glides to Analyze button and clicks; Performance Analysis panel slides open below footer (clipping table cleanly to 3 full rows), showing No issues found, Analyzed in 19ms, 7-day query_log stats strip, and Query looks good!. Poster at 6.4 s"
+      },
+      {
+        "id": "reset",
+        "start": 7.2,
+        "end": 8.0,
+        "motion": "Panel, footer, rows, and SQL exit (power2.in); empty state and frame-0 cursor return cleanly by 7.88 s for a seamless loop"
+      }
+    ],
+    "ambient": "one radial glow breathing on sine.inOut, yoyo over the full 8 s so frame 0 and frame 240 match identically"
+  },
+  "truth_deviations": {
+    "toolbar_subset": "Simplified toolbar omits Benchmark, Format, Save, and Share buttons to keep all labels >= 26 px legible at README scale while faithfully showing Run ⌘↵, Explain, and Analyze and omitting Step and Auto-commit."
+  }
+}
