@@ -164,11 +164,20 @@ interface EditableCellProps {
 }
 
 /**
+ * Integer column types. A plain `includes('int')` also matches `interval` and `point`.
+ */
+export function isIntegerType(lower: string): boolean {
+  return /(^|[^a-z])(u?int\d*|integer|(tiny|small|medium|big)int|(small|big)?serial\d?)\b/.test(
+    lower
+  )
+}
+
+/**
  * Get appropriate input type based on column data type
  */
 function getInputType(dataType: string): string {
   const lower = dataType.toLowerCase()
-  if (lower.includes('int') || lower.includes('numeric') || lower.includes('decimal')) {
+  if (isIntegerType(lower) || lower.includes('numeric') || lower.includes('decimal')) {
     return 'number'
   }
   if (lower.includes('date') && !lower.includes('time')) {
@@ -183,23 +192,21 @@ function getInputType(dataType: string): string {
 /**
  * Parse input value to appropriate type
  */
-function parseValue(value: string, dataType: string): unknown {
+export function parseValue(value: string, dataType: string): unknown {
   if (value === '' || value === 'NULL') return null
 
   const lower = dataType.toLowerCase()
 
-  // Numbers
-  if (lower.includes('int')) {
+  // Numbers. Values a JS number can't hold exactly (bigint past 2^53, numeric/decimal)
+  // stay text; the database casts them.
+  if (isIntegerType(lower)) {
     const parsed = parseInt(value, 10)
-    return isNaN(parsed) ? value : parsed
+    return Number.isSafeInteger(parsed) ? parsed : value
   }
-  if (
-    lower.includes('numeric') ||
-    lower.includes('decimal') ||
-    lower.includes('float') ||
-    lower.includes('double') ||
-    lower.includes('real')
-  ) {
+  if (lower.includes('numeric') || lower.includes('decimal')) {
+    return value
+  }
+  if (lower.includes('float') || lower.includes('double') || lower.includes('real')) {
     const parsed = parseFloat(value)
     return isNaN(parsed) ? value : parsed
   }

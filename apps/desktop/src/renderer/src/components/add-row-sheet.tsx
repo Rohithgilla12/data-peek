@@ -50,6 +50,7 @@ import {
   TypeIcon
 } from '@/components/icons'
 import type { ColumnInfo } from '@data-peek/shared'
+import { isIntegerType, parseValue } from '@/components/editable-cell'
 
 // Field type detection
 type FieldType =
@@ -77,7 +78,7 @@ function getFieldType(column: ColumnInfo): FieldType {
   if (dt === 'time' || dt === 'timetz') return 'time'
   if (dt.includes('timestamp') || dt.includes('datetime')) return 'datetime'
   if (
-    dt.includes('int') ||
+    isIntegerType(dt) ||
     dt.includes('numeric') ||
     dt.includes('decimal') ||
     dt.includes('float') ||
@@ -314,12 +315,7 @@ function SmartField({
             type="number"
             value={displayValue}
             onChange={(e) => {
-              if (e.target.value === '') {
-                onChange(null)
-              } else {
-                const num = parseFloat(e.target.value)
-                onChange(isNaN(num) ? null : num)
-              }
+              onChange(parseValue(e.target.value, column.dataType))
             }}
             placeholder={hasDefault ? `Default: ${column.defaultValue}` : '0'}
             className="h-9 flex-1 bg-muted/30 border-border/50 focus-visible:ring-cat-blue/50 font-mono"
