@@ -29,8 +29,8 @@ monospace label (no third-party brand logo). The editor toolbar shows `Run âŒ˜â†
    flashes and `Run` presses.
 3. **Typed results & exact 64-bit values (2.4 to 5.0 s â€” dominant beat).** The column header lands
    with verbatim ClickHouse column type badges (`DateTime`, `LowCardinality(String)`, `UInt64`,
-   `Decimal(18, 2)`), and five result rows cascade in (`expo.out`) with unrounded 64-bit `UInt64`
-   integers and `Decimal(18, 2)` amounts. The results footer lands with a green status dot,
+   `Decimal(38, 2)`), and five result rows cascade in (`expo.out`) with unrounded 64-bit `UInt64`
+   integers and `Decimal(38, 2)` amounts. The results footer lands with a green status dot,
    `5 rows returned`, `42ms`, and the `Analyze` button.
 4. **ClickHouse Performance Analysis (5.0 to 7.2 s).** The pointer glides to `Analyze` in the
    results footer and clicks it. The `Performance Analysis` panel slides open below the footer,
@@ -43,7 +43,7 @@ monospace label (no third-party brand logo). The editor toolbar shows `Run âŒ˜â†
 
 ## Dominant motif
 
-Typed ClickHouse columns (`LowCardinality(String)`, `UInt64`, `Decimal(18, 2)`, `DateTime`) with
+Typed ClickHouse columns (`LowCardinality(String)`, `UInt64`, `Decimal(38, 2)`, `DateTime`) with
 exact 64-bit values cascading into the grid, followed by the live `system.query_log` stats strip
 when Performance Analysis opens.
 

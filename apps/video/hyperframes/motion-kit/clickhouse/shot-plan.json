@@ -48,7 +48,7 @@
         { "name": "hour", "type": "DateTime" },
         { "name": "event_type", "type": "LowCardinality(String)" },
         { "name": "events", "type": "UInt64" },
-        { "name": "revenue", "type": "Decimal(18, 2)" }
+        { "name": "revenue", "type": "Decimal(38, 2)" }
       ],
       "footer": "5 rows returned · 42ms · Analyze",
       "perf_header": "Performance Analysis · No issues found · Analyzed in 19ms",
@@ -72,7 +72,7 @@
         "id": "results",
         "start": 2.4,
         "end": 5.0,
-        "motion": "Dominant beat: column headers with verbatim ClickHouse type badges land, 5 rows with exact 64-bit UInt64 and Decimal(18, 2) values cascade in (expo.out), footer lands with green dot, 5 rows returned, 42ms, and Analyze button"
+        "motion": "Dominant beat: column headers with verbatim ClickHouse type badges land, 5 rows with exact 64-bit UInt64 and Decimal(38, 2) values cascade in (expo.out), footer lands with green dot, 5 rows returned, 42ms, and Analyze button"
       },
       {
         "id": "analyze",
