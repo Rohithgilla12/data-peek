@@ -167,7 +167,7 @@ The AI assistant includes safety features:
 
 - **Destructive query warnings**: DELETE, DROP, TRUNCATE queries show a confirmation dialog
 - **Read-only by default**: Queries are analyzed before execution
-- **Schema access only**: The AI can see schema structure but not your actual data
+- **Schema only, unless you turn on grounding**: With an API key, a local model, Codex, or Antigravity, the AI sees your schema and not your rows. With Claude Code and the [MCP server](/docs/features/mcp-server) on, it runs read-only queries to check its answer and sees their results, up to 500 rows per query. Turn the MCP server off to keep it to the schema.
 
 ## Usage Tips
 
