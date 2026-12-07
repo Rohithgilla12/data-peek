@@ -17,6 +17,12 @@ const scheduleMenuUpdate = (): void => {
 // Cascade offset for new windows
 const CASCADE_OFFSET = 30
 
+/**
+ * The e2e suite sets DP_HIDE_WINDOWS so test runs never open windows on the desktop.
+ * Playwright drives the hidden window's renderer the same way.
+ */
+const keepWindowsHidden = process.env.DP_E2E === '1' && process.env.DP_HIDE_WINDOWS === '1'
+
 class WindowManager {
   private windows = new Map<number, BrowserWindow>()
   private lastWindowPosition: { x: number; y: number } | null = null
@@ -67,7 +73,9 @@ class WindowManager {
         sandbox: false,
         contextIsolation: true,
         nodeIntegration: false,
-        webSecurity: true
+        webSecurity: true,
+        // A hidden window would otherwise have its timers and rendering throttled.
+        backgroundThrottling: !keepWindowsHidden
       }
     })
 
@@ -91,7 +99,7 @@ class WindowManager {
     setupContextMenu(window)
 
     window.on('ready-to-show', () => {
-      window.show()
+      if (!keepWindowsHidden) window.show()
       this.updateWindowTitles()
       scheduleMenuUpdate()
     })
@@ -252,7 +260,7 @@ class WindowManager {
     if (target.isMinimized()) {
       target.restore()
     }
-    target.show()
+    if (!keepWindowsHidden) target.show()
     target.focus()
   }
 
