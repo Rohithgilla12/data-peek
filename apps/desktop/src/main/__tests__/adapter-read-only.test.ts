@@ -182,6 +182,36 @@ describe('PostgresAdapter.queryReadOnly', () => {
   })
 })
 
+describe('PostgresAdapter.queryMultiple', () => {
+  it('resets statement_timeout after all statements succeed', async () => {
+    const result = await new PostgresAdapter().queryMultiple(config, 'SELECT 1; SELECT 2', {
+      queryTimeoutMs: 1000
+    })
+    expect(pg.log).toEqual([
+      'SELECT set_config($1, $2, false)',
+      'SELECT 1',
+      'SELECT 2',
+      'RESET statement_timeout'
+    ])
+    expect(result.results).toHaveLength(2)
+  })
+
+  it('still resets statement_timeout when a statement fails', async () => {
+    pg.failOn('SELECT oops')
+    await expect(
+      new PostgresAdapter().queryMultiple(config, 'SELECT 1; SELECT oops', {
+        queryTimeoutMs: 1000
+      })
+    ).rejects.toThrow('Error in statement 2')
+    expect(pg.log).toEqual([
+      'SELECT set_config($1, $2, false)',
+      'SELECT 1',
+      'SELECT oops',
+      'RESET statement_timeout'
+    ])
+  })
+})
+
 describe.each([
   ['MySQL', () => new MySQLAdapter(), mysql, () => mysqlConnection.destroy],
   ['SQL Server', () => new MSSQLAdapter(), mssql, () => null],

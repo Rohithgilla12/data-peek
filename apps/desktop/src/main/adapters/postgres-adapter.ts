@@ -303,21 +303,6 @@ export class PostgresAdapter implements DatabaseAdapter {
           }
         }
 
-        // Pooled clients persist session state across checkouts; reset what we set.
-        // If RESET fails, the client's state is unknown — drop it via release(true)
-        // so the next checkout doesn't inherit our statement_timeout.
-        if (
-          typeof queryTimeoutMs === 'number' &&
-          Number.isFinite(queryTimeoutMs) &&
-          queryTimeoutMs > 0
-        ) {
-          try {
-            await client.query('RESET statement_timeout')
-          } catch {
-            client.release(true)
-          }
-        }
-
         const result: AdapterMultiQueryResult = {
           results,
           totalDurationMs: Date.now() - totalStart
@@ -329,6 +314,21 @@ export class PostgresAdapter implements DatabaseAdapter {
 
         return result
       } finally {
+        // Pooled clients persist session state across checkouts; reset what we set
+        // even when a statement threw — otherwise the next checkout inherits our
+        // statement_timeout. If RESET fails, the client's state is unknown — drop
+        // it via release(true) so the next checkout doesn't inherit it.
+        if (
+          typeof queryTimeoutMs === 'number' &&
+          Number.isFinite(queryTimeoutMs) &&
+          queryTimeoutMs > 0
+        ) {
+          try {
+            await client.query('RESET statement_timeout')
+          } catch {
+            client.release(true)
+          }
+        }
         if (options?.executionId) {
           unregisterQuery(options.executionId)
         }
