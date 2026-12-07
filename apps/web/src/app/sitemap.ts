@@ -50,6 +50,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     ...blogUrls,
     {
+      url: `${BASE_URL}/ai/claude-code-subscription`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
+    },
+    {
       url: `${BASE_URL}/databases`,
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
