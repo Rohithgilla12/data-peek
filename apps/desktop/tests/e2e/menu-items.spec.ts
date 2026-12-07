@@ -8,6 +8,9 @@ import { test, expect } from './fixtures/electron-app'
  * `db:query-with-telemetry` handler with a stub that records the SQL it receives.
  */
 
+// Menu handlers target BrowserWindow.getFocusedWindow(), which is null for a hidden window.
+test.use({ showWindow: true })
+
 const DEAD_CONNECTION = {
   id: 'e2e-menu-items',
   name: 'menu-items-dead-conn',

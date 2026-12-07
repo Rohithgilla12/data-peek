@@ -22,6 +22,16 @@ already-built bundle), invoke Playwright directly:
 pnpm exec playwright test
 ```
 
+The app's windows stay hidden during a run, so tests never open windows on your
+desktop. `menu-items.spec.ts` is the exception: native menu clicks only reach the
+window the OS considers focused, which a hidden window never is, so it opts in with
+`test.use({ showWindow: true })`. Set `E2E_HEADED=1` to show windows for every spec,
+for example to watch a test or debug one that only fails hidden:
+
+```bash
+E2E_HEADED=1 pnpm exec playwright test tests/e2e/query-editor.spec.ts
+```
+
 ## Adding a test
 
 1. Drop a new `*.spec.ts` in `tests/e2e/`.

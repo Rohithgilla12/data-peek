@@ -11,6 +11,13 @@ import { join, resolve } from 'node:path'
 const MAIN_ENTRY = resolve(__dirname, '..', '..', '..', 'out', 'main', 'index.js')
 
 interface ElectronFixtures {
+  /**
+   * Show the app's windows. They stay hidden by default so runs don't open windows on
+   * the desktop. Native menu clicks only reach the window the OS considers focused, and
+   * a hidden window never is, so specs that click the application menu opt in with
+   * `test.use({ showWindow: true })`. E2E_HEADED=1 shows them for every spec.
+   */
+  showWindow: boolean
   /** The Electron app instance — `electronApp.close()` is handled in fixture teardown. */
   electronApp: ElectronApplication
   /** The first BrowserWindow's renderer page. */
@@ -35,6 +42,8 @@ interface ElectronFixtures {
  * for example, set `DP_E2E=1` to opt the app into test-only behaviour if needed.
  */
 export const test = base.extend<ElectronFixtures>({
+  showWindow: [process.env.E2E_HEADED === '1', { option: true }],
+
   userDataDir: async ({}, use) => {
     const dir = mkdtempSync(join(tmpdir(), 'data-peek-e2e-'))
     await use(dir)
@@ -45,7 +54,7 @@ export const test = base.extend<ElectronFixtures>({
     }
   },
 
-  electronApp: async ({ userDataDir }, use) => {
+  electronApp: async ({ userDataDir, showWindow }, use) => {
     if (!existsSync(MAIN_ENTRY)) {
       throw new Error(
         `Electron main bundle not found at ${MAIN_ENTRY}. Run \`pnpm build\` first ` +
@@ -59,6 +68,7 @@ export const test = base.extend<ElectronFixtures>({
         ...process.env,
         // Mark the run so the app can branch on it if needed (e.g. skip auto-updater).
         DP_E2E: '1',
+        ...(showWindow ? {} : { DP_HIDE_WINDOWS: '1' }),
         NODE_ENV: 'production'
       }
     })
