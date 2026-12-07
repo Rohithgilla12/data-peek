@@ -20,6 +20,14 @@ interface CancelToken {
 // Throttle progress updates to avoid flooding the IPC channel
 const PROGRESS_INTERVAL_MS = 100
 
+/**
+ * Strip comment lines before the statement. Only the start of the statement:
+ * a line starting with "--" inside a string literal is data.
+ */
+export function stripLeadingComments(stmt: string): string {
+  return stmt.replace(/^(\s*--[^\n]*\n)*/, '').trim()
+}
+
 export async function pgImport(
   config: ConnectionConfig,
   filePath: string,
@@ -79,8 +87,7 @@ export async function pgImport(
       const statementStream = splitStatementsStream(fileStream, 'postgresql')
 
       for await (const stmt of statementStream) {
-        // Strip leading comment lines, then check if real SQL remains
-        const stripped = stmt.replace(/^(\s*--[^\n]*\n)*/gm, '').trim()
+        const stripped = stripLeadingComments(stmt)
         if (stripped.length === 0) continue
 
         if (cancelToken.cancelled) {
