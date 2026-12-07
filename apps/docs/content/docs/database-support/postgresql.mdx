@@ -10,7 +10,7 @@ data-peek is optimized for PostgreSQL with full feature support.
 ## Supported Versions
 
 - PostgreSQL 12+
-- Compatible with cloud providers: Supabase, Neon, Railway, AWS RDS, etc.
+- Compatible with cloud providers: Supabase, Neon, Railway, AWS RDS, Prisma Postgres, etc.
 
 ## Connection
 
@@ -32,6 +32,13 @@ When the first configured schema is an unquoted schema name and is available, th
 | `require`     | SSL required, no verification   |
 | `verify-ca`   | Verify server certificate       |
 | `verify-full` | Verify certificate and hostname |
+
+### Pooled Hosts
+
+Some providers give you a second host that puts a transaction-mode pooler in front of the database. On Prisma Postgres, where the direct host is `db.prisma.io` and the pooled host is `pooled.db.prisma.io`, queries, the schema explorer, inline edits, manual transactions and EXPLAIN ANALYZE work the same on both hosts. Two features need the direct host:
+
+- **Default Schema** is sent as a startup option, and the pooled host refuses the connection with `Failed to connect to upstream database`. A `?schema=` parameter in a pasted connection string fills this field, so clear it or use the direct host.
+- [LISTEN/NOTIFY](/docs/features/pg-notifications) subscribes without an error on the pooled host, but notifications sent from other sessions never arrive.
 
 ## Supported Data Types
 
