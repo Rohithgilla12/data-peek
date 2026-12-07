@@ -154,6 +154,8 @@ More clips (command palette, ER diagrams, the AI assistant, inline editing) are 
 
 ### Connections and security
 
+<a href="https://www.datapeek.dev/databases/clickhouse"><img src="apps/web/public/motion/clickhouse.webp" alt="A ClickHouse query types itself in data-peek, returns typed columns with exact 64-bit values, and opens Performance Analysis with 7-day query_log stats" width="100%" /></a>
+
 - PostgreSQL, MySQL, Microsoft SQL Server, SQLite, and ClickHouse. ClickHouse support is in beta and covers querying and browsing, so inline editing and the table designer stay off for ClickHouse connections.
 - SSH tunnels through bastion hosts, using a password or a key
 - Credentials encrypted with the OS keychain, and no telemetry

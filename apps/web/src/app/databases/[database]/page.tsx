@@ -14,9 +14,26 @@ import {
   ScaleIn,
 } from "@/components/ui/motion-wrapper";
 import { DataSubstrate } from "@/components/marketing/data-substrate";
+import { MotionLoop } from "@/components/marketing/motion-loop";
 import React from "react";
 
-const DATABASES = {
+interface DatabaseInfo {
+  name: string;
+  description: string;
+  features: readonly string[];
+  color: string;
+  icon: string;
+  keywords: readonly string[];
+  motionLoop?: {
+    name: string;
+    label: string;
+  };
+}
+
+const DATABASES: Record<
+  "postgresql" | "mysql" | "sql-server" | "sqlite" | "clickhouse",
+  DatabaseInfo
+> = {
   postgresql: {
     name: "PostgreSQL",
     description:
@@ -96,8 +113,13 @@ const DATABASES = {
     color: "#ffcc01",
     icon: "📊",
     keywords: ["ClickHouse client", "ClickHouse GUI", "ClickHouse tool"],
+    motionLoop: {
+      name: "clickhouse",
+      label:
+        "A ClickHouse query types itself in data-peek, returns typed columns with exact 64-bit values, and opens Performance Analysis with 7-day query_log stats",
+    },
   },
-} as const;
+};
 
 type DatabaseSlug = keyof typeof DATABASES;
 
@@ -201,6 +223,17 @@ export default async function DatabasePage({ params }: DatabasePageProps) {
               </div>
             </section>
           </FadeIn>
+
+          {dbInfo.motionLoop && (
+            <FadeIn>
+              <section className="mb-20 sm:mb-32">
+                <MotionLoop
+                  name={dbInfo.motionLoop.name}
+                  label={dbInfo.motionLoop.label}
+                />
+              </section>
+            </FadeIn>
+          )}
 
           {/* Features Section */}
           <section className="mb-32">
