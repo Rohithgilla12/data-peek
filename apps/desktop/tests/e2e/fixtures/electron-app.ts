@@ -12,9 +12,11 @@ const MAIN_ENTRY = resolve(__dirname, '..', '..', '..', 'out', 'main', 'index.js
 
 interface ElectronFixtures {
   /**
-   * Show the app's windows. They stay hidden by default so runs don't open windows on
-   * the desktop. Native menu clicks only reach the window the OS considers focused, and
-   * a hidden window never is, so specs that click the application menu opt in with
+   * Show the app's windows. On macOS they stay hidden by default so runs don't open
+   * windows on the desktop. Elsewhere they show: on Linux, hidden windows don't lay out
+   * the grid reliably, and `xvfb-run` keeps them off-screen instead (as CI does).
+   * Native menu clicks only reach the window the OS considers focused, and a hidden
+   * window never is, so specs that click the application menu opt in with
    * `test.use({ showWindow: true })`. E2E_HEADED=1 shows them for every spec.
    */
   showWindow: boolean
@@ -42,7 +44,7 @@ interface ElectronFixtures {
  * for example, set `DP_E2E=1` to opt the app into test-only behaviour if needed.
  */
 export const test = base.extend<ElectronFixtures>({
-  showWindow: [process.env.E2E_HEADED === '1', { option: true }],
+  showWindow: [process.env.E2E_HEADED === '1' || process.platform !== 'darwin', { option: true }],
 
   userDataDir: async ({}, use) => {
     const dir = mkdtempSync(join(tmpdir(), 'data-peek-e2e-'))
