@@ -119,6 +119,32 @@ describe("POST /api/webhooks/dodo payment.succeeded", () => {
     );
   });
 
+  it("logs a failure instead of claiming success when Resend rejects the email", async () => {
+    sendEmail.mockResolvedValueOnce({
+      data: null,
+      error: { message: "Domain not verified" },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const response = await post(paymentSucceeded(DATA_PEEK_PRODUCT));
+
+    expect(response.status).toBe(200);
+    expect(licensesInserted()).toHaveLength(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Failed to send welcome email to buyer@example.com:",
+      expect.objectContaining({ message: "Domain not verified" }),
+    );
+    expect(
+      logSpy.mock.calls.some((call: unknown[]) =>
+        String(call[0]).includes("sent successfully"),
+      ),
+    ).toBe(false);
+
+    errorSpy.mockRestore();
+    logSpy.mockRestore();
+  });
+
   it("fails rather than issuing licenses when the product id is not configured", async () => {
     vi.stubEnv("DODO_PRO_PRODUCT_ID", "");
 
