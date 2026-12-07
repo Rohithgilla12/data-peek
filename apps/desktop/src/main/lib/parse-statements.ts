@@ -10,7 +10,7 @@ const log = createLogger('parse-statements')
  * Strip leading single-line (--) and block (/* *\/) comments from a SQL statement,
  * returning only the actual statement text with surrounding whitespace trimmed.
  */
-function stripLeadingComments(stmt: string): string {
+export function stripLeadingComments(stmt: string): string {
   let s = stmt.trimStart()
   let changed = true
   while (changed) {

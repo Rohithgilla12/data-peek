@@ -9,6 +9,7 @@ import type {
 import { buildClientConfig } from './adapters/pg-client-config'
 import { createTunnel, closeTunnel, TunnelSession } from './ssh-tunnel-service'
 import { splitStatementsStream } from './lib/sql-parser'
+import { stripLeadingComments } from './lib/parse-statements'
 import { createLogger } from './lib/logger'
 
 const log = createLogger('pg-import')
@@ -19,14 +20,6 @@ interface CancelToken {
 
 // Throttle progress updates to avoid flooding the IPC channel
 const PROGRESS_INTERVAL_MS = 100
-
-/**
- * Strip comment lines before the statement. Only the start of the statement:
- * a line starting with "--" inside a string literal is data.
- */
-export function stripLeadingComments(stmt: string): string {
-  return stmt.replace(/^(\s*--[^\n]*\n)*/, '').trim()
-}
 
 export async function pgImport(
   config: ConnectionConfig,
