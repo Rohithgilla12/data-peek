@@ -64,7 +64,7 @@ const ALTERNATIVES = {
       {
         feature: "Startup Time",
         datapeek: "< 2 seconds",
-        alternative: "10-15 seconds",
+        alternative: "Several seconds",
         datapeekWins: true,
       },
       {
@@ -75,9 +75,9 @@ const ALTERNATIVES = {
       },
       {
         feature: "AI Assistant",
-        datapeek: "Yes (Built-in)",
-        alternative: "No",
-        datapeekWins: true,
+        datapeek: "Chat that drafts and explains SQL",
+        alternative: "AI reports (v9.13 and later)",
+        datapeekWins: false,
       },
       {
         feature: "Multi-Database",
@@ -105,9 +105,9 @@ const ALTERNATIVES = {
     name: "DBeaver",
     title: "data-peek vs DBeaver",
     description:
-      "A lightweight, native alternative to DBeaver. data-peek trades everything-tool breadth for speed, a clean UI, and built-in AI.",
+      "A lightweight, focused alternative to DBeaver. data-peek trades everything-tool breadth for speed, a clean UI, and built-in AI.",
     intro:
-      "DBeaver is a genuinely powerful universal client — it connects to dozens of databases through JDBC and packs in ER modelling, data transfer, and a deep plugin ecosystem. That breadth is its strength. data-peek makes the opposite trade: it supports a focused set of five databases, and spends its effort on being fast, native, and quiet so that the data stays the centre of attention.",
+      "DBeaver is a genuinely powerful universal client — it connects to dozens of databases through JDBC and packs in ER modelling, data transfer, and a deep plugin ecosystem. That breadth is its strength. data-peek makes the opposite trade: it supports a focused set of five databases, and spends its effort on being fast, light, and quiet so that the data stays the centre of attention.",
     whenAltTitle: "When DBeaver is the better fit",
     whenAlt: [
       "You need niche or enterprise databases — Oracle, Snowflake, MongoDB, and many more via JDBC.",
@@ -117,9 +117,9 @@ const ALTERNATIVES = {
     whenUsTitle: "When data-peek is the better fit",
     whenUs: [
       "You mainly use PostgreSQL, MySQL, SQL Server, or SQLite and want them to feel instant.",
-      "You want a native, lightweight app rather than a JVM-based one.",
+      "You want a lightweight app with no JVM to start.",
       "You value a minimal, keyboard-first interface over a dense toolbar.",
-      "You want a schema-aware AI assistant built in.",
+      "You want an AI assistant that runs on the Claude Code or Codex plan you already pay for.",
     ],
     migration:
       "No data migration is involved — data-peek reads the same databases using the same connection details. Install data-peek alongside DBeaver, re-enter your connections, and keep both if it suits you. Nothing about your data changes.",
@@ -132,7 +132,7 @@ const ALTERNATIVES = {
       {
         question: "Why would I switch from DBeaver?",
         answer:
-          "Mostly speed and focus. data-peek is native and starts in under two seconds, with a minimal interface and a built-in AI assistant. If DBeaver's breadth is more than you need, data-peek is lighter to live in.",
+          "Mostly speed and focus. data-peek starts in under two seconds, with a minimal interface and an AI assistant that runs on your existing Claude Code or Codex plan. If DBeaver's breadth is more than you need, data-peek is lighter to live in.",
       },
       {
         question: "Is data-peek open source?",
@@ -142,27 +142,27 @@ const ALTERNATIVES = {
       {
         question: "Is data-peek built on Java like DBeaver?",
         answer:
-          "No. data-peek is a native desktop application, which is a large part of why its startup and memory footprint are low.",
+          "No. data-peek is an Electron app built with React and TypeScript, so there is no JVM to start. It is not a native app either: Electron is what lets one codebase ship on macOS, Windows, and Linux.",
       },
     ],
     comparison: [
       {
         feature: "Startup Time",
         datapeek: "< 2 seconds",
-        alternative: "5-10 seconds",
+        alternative: "Several seconds (JVM startup)",
         datapeekWins: true,
       },
       {
-        feature: "Resource Usage",
-        datapeek: "Lightweight native",
-        alternative: "Heavier (JVM-based)",
-        datapeekWins: true,
+        feature: "Runtime",
+        datapeek: "Electron (no JVM)",
+        alternative: "Java (JVM)",
+        datapeekWins: false,
       },
       {
         feature: "AI Assistant",
-        datapeek: "Yes (Schema-aware)",
-        alternative: "No",
-        datapeekWins: true,
+        datapeek: "Yes (your Claude Code / Codex plan or key)",
+        alternative: "Yes (some features PRO-only)",
+        datapeekWins: false,
       },
       {
         feature: "User Interface",
@@ -190,11 +190,12 @@ const ALTERNATIVES = {
     name: "TablePlus",
     title: "data-peek vs TablePlus",
     description:
-      "A similar speed-first philosophy, with open source and built-in AI. Here is how data-peek and TablePlus compare.",
+      "A similar speed-first philosophy, in an open-source client that is free for personal use. Here is how data-peek and TablePlus compare.",
     intro:
-      "TablePlus is a polished, fast, native client with a devoted following, and it earns it — the experience is smooth and it supports a wide range of databases. data-peek shares the same speed-and-minimalism philosophy, and adds two things TablePlus does not: it is open source under the MIT licence, and it ships a schema-aware AI assistant. TablePlus, in turn, supports more database engines and has a longer, more battle-tested track record.",
+      "TablePlus is a polished, fast, native client with a devoted following, and it earns it — the experience is smooth and it supports a wide range of databases. data-peek shares the same speed-and-minimalism philosophy, with two differences: it is open source under the MIT licence, and it is free for personal use. TablePlus, in turn, is a native app that starts faster, supports more database engines, and has a longer, more battle-tested track record.",
     whenAltTitle: "When TablePlus is the better fit",
     whenAlt: [
+      "You want a native app with the fastest possible cold start.",
       "You need its broader range of supported databases and connection types.",
       "You want a mature product with years of polish behind it.",
       "You already own a licence and are happy with it.",
@@ -221,7 +222,7 @@ const ALTERNATIVES = {
       {
         question: "What does data-peek add over TablePlus?",
         answer:
-          "Two main things: an open-source codebase under the MIT licence, and a built-in, schema-aware AI assistant that runs on the Claude Code, Codex, or Antigravity subscription you already have, or on your own API key.",
+          "An open-source codebase under the MIT licence, and free personal use. Both apps include an AI assistant; data-peek's is schema-aware and runs on the Claude Code, Codex, or Antigravity subscription you already have, or on your own API key.",
       },
       {
         question: "Can I run both?",
@@ -239,20 +240,20 @@ const ALTERNATIVES = {
       {
         feature: "AI Assistant",
         datapeek: "Yes (your Claude Code / Codex plan or key)",
-        alternative: "No",
-        datapeekWins: true,
+        alternative: "Yes",
+        datapeekWins: false,
       },
       {
         feature: "Price",
         datapeek: "Free (personal)",
-        alternative: "$89 one-time",
+        alternative: "From $99 one-time",
         datapeekWins: true,
       },
       {
         feature: "Startup Time",
         datapeek: "< 2 seconds",
-        alternative: "3-5 seconds",
-        datapeekWins: true,
+        alternative: "Under a second (native)",
+        datapeekWins: false,
       },
       {
         feature: "Database Support",
