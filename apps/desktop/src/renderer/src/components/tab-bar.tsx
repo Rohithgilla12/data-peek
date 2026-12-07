@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import {
   DndContext,
   closestCenter,
@@ -46,6 +47,10 @@ export function TabBar({ className }: TabBarProps) {
   const isTabDirty = useTabStore((s) => s.isTabDirty)
 
   const activeConnectionId = useConnectionStore((s) => s.activeConnectionId)
+
+  // The menu hands focus back to + as it closes, which would steal it from the new tab's
+  // input. Opening the tab only once the menu has closed lets the tab keep focus.
+  const pendingNewTab = useRef<(() => void) | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -117,13 +122,31 @@ export function TabBar({ className }: TabBarProps) {
             <PlusIcon className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-52">
-          <DropdownMenuItem onSelect={() => createAskTab(activeConnectionId)}>
+        <DropdownMenuContent
+          align="start"
+          className="w-52"
+          onCloseAutoFocus={(event) => {
+            const open = pendingNewTab.current
+            if (!open) return
+            pendingNewTab.current = null
+            event.preventDefault()
+            open()
+          }}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              pendingNewTab.current = () => createAskTab(activeConnectionId)
+            }}
+          >
             <AiIcon className="text-primary" />
             Ask
             <DropdownMenuShortcut>{shortcut('mod', 'T')}</DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => createQueryTab(activeConnectionId)}>
+          <DropdownMenuItem
+            onSelect={() => {
+              pendingNewTab.current = () => createQueryTab(activeConnectionId)
+            }}
+          >
             <FileCodeIcon className="text-muted-foreground" />
             SQL query
             <DropdownMenuShortcut>{shortcut('mod', 'shift', 'T')}</DropdownMenuShortcut>
