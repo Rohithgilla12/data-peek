@@ -29,7 +29,16 @@ const { sendEmail, inserted, db } = vi.hoisted(() => {
     update: vi.fn(() => ({ set: () => ({ where: async () => undefined }) })),
   };
 
-  return { sendEmail: vi.fn(async () => ({ data: { id: "email-1" } })), inserted, db };
+  type SendResult = {
+    data: { id: string } | null;
+    error: { message: string } | null;
+  };
+  const sendEmail = vi.fn(async (): Promise<SendResult> => ({
+    data: { id: "email-1" },
+    error: null,
+  }));
+
+  return { sendEmail, inserted, db };
 });
 
 vi.mock("@/db", () => ({
