@@ -122,6 +122,15 @@ describe('useEditStore', () => {
       expect(store.isCellModified(tabId, originalRow, 'name')).toBe(false)
     })
 
+    it('does not record a number equal to the original value the driver returned as text', () => {
+      const store = useEditStore.getState()
+      const originalRow = { id: 1, name: '42', email: 'test@test.com' }
+
+      store.updateCellValue(tabId, originalRow, 'name', 42)
+
+      expect(store.isCellModified(tabId, originalRow, 'name')).toBe(false)
+    })
+
     it('treats empty string as null when the original value is null', () => {
       const store = useEditStore.getState()
       const originalRow = { id: 1, name: null, email: 'test@test.com' }

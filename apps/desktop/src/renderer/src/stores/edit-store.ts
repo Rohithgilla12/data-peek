@@ -274,7 +274,12 @@ export const useEditStore = create<EditStoreState>()((set, get) => ({
       const rowCells = new Map(newModifiedCells.get(rowKey) ?? [])
 
       const originalValue = originalRow[columnName]
-      const isReverted = value === originalValue || (value === '' && originalValue === null)
+      // Drivers return some numbers as text (pg int8/numeric), so 42 and '42' are the same value
+      const isScalar = (v: unknown) => v !== null && typeof v !== 'object'
+      const isReverted =
+        value === originalValue ||
+        (value === '' && originalValue === null) ||
+        (isScalar(value) && isScalar(originalValue) && String(value) === String(originalValue))
 
       if (isReverted) {
         rowCells.delete(columnName)
