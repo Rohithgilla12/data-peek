@@ -100,7 +100,7 @@ The narrowness is intentional. Every feature we don't add is a feature that can'
 
 ## The Technical Bits (If You're Curious)
 
-data-peek is an Electron app built with React and TypeScript. I know, I know — "Electron is bloated." But here's the thing: Electron lets us ship on Mac, Windows, and Linux from a single codebase, and when you're disciplined about performance, it's perfectly fast. Our cold start time is under 2 seconds. That's faster than most "native" database tools.
+data-peek is an Electron app built with React and TypeScript. I know, I know — "Electron is bloated." But here's the thing: Electron lets us ship on Mac, Windows, and Linux from a single codebase, and when you're disciplined about performance, it's perfectly fast. Our cold start time is under 2 seconds.
 
 The architecture is deliberately simple. The Electron main process handles all database connections and query execution. The renderer is a React app with Zustand for state management. Communication happens over IPC with a typed contract, so the renderer never touches a database driver directly. It's boring on purpose — boring means fewer bugs, easier debugging, and less time fighting the framework.
 

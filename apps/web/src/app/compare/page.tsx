@@ -17,7 +17,7 @@ const alternatives = [
     slug: "pgadmin",
     name: "pgAdmin",
     description:
-      "Stop waiting for pgAdmin to load. data-peek is lighter, faster, and built for modern engineering workflows.",
+      "pgAdmin is built for server administration. data-peek is built for writing queries and inspecting data, fast.",
     href: "/compare/pgadmin",
     color: "#336791",
   },
@@ -25,7 +25,7 @@ const alternatives = [
     slug: "dbeaver",
     name: "DBeaver",
     description:
-      "Ditch the enterprise Java bloat. data-peek offers a focused, clean, and AI-powered experience for modern developers.",
+      "DBeaver covers dozens of databases. data-peek covers five, with a focused, keyboard-first interface.",
     href: "/compare/dbeaver",
     color: "#fbbf24",
   },
@@ -33,7 +33,7 @@ const alternatives = [
     slug: "tableplus",
     name: "TablePlus",
     description:
-      "Similar philosophy, but data-peek is open source and includes deeper AI-powered integrations.",
+      "A similar speed-first philosophy. data-peek is open source and free for personal use.",
     href: "/compare/tableplus",
     color: "#10b981",
   },
@@ -42,7 +42,7 @@ const alternatives = [
 export const metadata: Metadata = generateSeoMetadata({
   title: "Compare data-peek",
   description:
-    "Compare data-peek with pgAdmin, DBeaver, and TablePlus. See why developers are switching to data-peek.",
+    "Compare data-peek with pgAdmin, DBeaver, and TablePlus. See where each one fits.",
   keywords: [
     "pgAdmin alternative",
     "DBeaver alternative",
