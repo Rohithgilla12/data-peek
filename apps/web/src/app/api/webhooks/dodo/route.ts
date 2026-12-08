@@ -105,11 +105,15 @@ async function sendWelcomeEmail(
         </div>
       `,
     });
+    if (result.error) {
+      console.error(`Failed to send welcome email to ${email}:`, result.error);
+      return;
+    }
     console.log(
       `Welcome email sent successfully to ${email}. Resend ID: ${result.data?.id}`,
     );
   } catch (error) {
-    console.error("Failed to send welcome email:", error);
+    console.error(`Failed to send welcome email to ${email}:`, error);
   }
 }
 

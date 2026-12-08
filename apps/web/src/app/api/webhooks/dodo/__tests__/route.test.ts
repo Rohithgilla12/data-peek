@@ -29,7 +29,16 @@ const { sendEmail, inserted, db } = vi.hoisted(() => {
     update: vi.fn(() => ({ set: () => ({ where: async () => undefined }) })),
   };
 
-  return { sendEmail: vi.fn(async () => ({ data: { id: "email-1" } })), inserted, db };
+  type SendResult = {
+    data: { id: string } | null;
+    error: { message: string } | null;
+  };
+  const sendEmail = vi.fn(async (): Promise<SendResult> => ({
+    data: { id: "email-1" },
+    error: null,
+  }));
+
+  return { sendEmail, inserted, db };
 });
 
 vi.mock("@/db", () => ({
@@ -117,6 +126,32 @@ describe("POST /api/webhooks/dodo payment.succeeded", () => {
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "buyer@example.com" }),
     );
+  });
+
+  it("logs a failure instead of claiming success when Resend rejects the email", async () => {
+    sendEmail.mockResolvedValueOnce({
+      data: null,
+      error: { message: "Domain not verified" },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const response = await post(paymentSucceeded(DATA_PEEK_PRODUCT));
+
+    expect(response.status).toBe(200);
+    expect(licensesInserted()).toHaveLength(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Failed to send welcome email to buyer@example.com:",
+      expect.objectContaining({ message: "Domain not verified" }),
+    );
+    expect(
+      logSpy.mock.calls.some((call: unknown[]) =>
+        String(call[0]).includes("sent successfully"),
+      ),
+    ).toBe(false);
+
+    errorSpy.mockRestore();
+    logSpy.mockRestore();
   });
 
   it("fails rather than issuing licenses when the product id is not configured", async () => {
