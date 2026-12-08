@@ -27,6 +27,38 @@ function qualifiedName(schema: string, name: string): string {
   return `${quoteIdent(schema)}.${quoteIdent(name)}`
 }
 
+export interface IdentitySequence {
+  /** Qualified name as returned by pg_get_serial_sequence */
+  name: string
+  start: string
+  increment: string
+  min: string
+  max: string
+  cache: string
+  cycle: boolean
+}
+
+/**
+ * Identity clause of a column definition. The sequence name and options are
+ * written out like pg_dump does, so a renamed table or a custom start,
+ * increment or range comes back the same and the exported setval still fits.
+ */
+export function identityClause(generation: string, seq: IdentitySequence | null): string {
+  let clause = ` GENERATED ${generation} AS IDENTITY`
+  if (seq) {
+    clause +=
+      ` (SEQUENCE NAME ${seq.name}` +
+      ` START WITH ${seq.start}` +
+      ` INCREMENT BY ${seq.increment}` +
+      ` MINVALUE ${seq.min}` +
+      ` MAXVALUE ${seq.max}` +
+      ` CACHE ${seq.cache}` +
+      (seq.cycle ? ' CYCLE' : ' NO CYCLE') +
+      ')'
+  }
+  return clause
+}
+
 /**
  * Parse a PostgreSQL array literal string like "{val1,val2}" into a JS array.
  * The pg driver sometimes returns array_agg results as raw strings instead of
@@ -231,6 +263,13 @@ export async function pgExport(
                cycle as is_cycle
         FROM pg_sequences
         WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+          -- identity sequences are created by their column
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_depend d
+            JOIN pg_class s ON s.oid = d.objid
+            JOIN pg_namespace sn ON sn.oid = s.relnamespace
+            WHERE d.deptype = 'i' AND sn.nspname = schemaname AND s.relname = sequencename
+          )
         ORDER BY schemaname, sequencename
       `)
 
@@ -263,6 +302,8 @@ export async function pgExport(
     const deferredFKs: string[] = []
     const deferredIndexes: string[] = []
     const sequenceSetvals: string[] = []
+    // identity sequences are created by their column, whatever includeSequences says
+    const identitySetvals: string[] = []
 
     if (options.mode !== 'data-only') {
       if (cancelToken.cancelled) throw new Error('Export cancelled')
@@ -304,6 +345,7 @@ export async function pgExport(
             c.column_name, c.data_type, c.udt_name, c.is_nullable,
             c.column_default, c.character_maximum_length,
             c.numeric_precision, c.numeric_scale, c.collation_name,
+            c.is_identity, c.identity_generation,
             CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END as is_pk
           FROM information_schema.columns c
           LEFT JOIN (
@@ -340,6 +382,20 @@ export async function pgExport(
             colSql += ` COLLATE "${col.collation_name}"`
           }
           if (col.column_default !== null) colSql += ` DEFAULT ${col.column_default}`
+          if (col.is_identity === 'YES') {
+            const seqResult = await client.query(
+              `SELECT pg_get_serial_sequence($1, $2) AS name,
+                      s.seqstart::text AS start, s.seqincrement::text AS increment,
+                      s.seqmin::text AS min, s.seqmax::text AS max,
+                      s.seqcache::text AS cache, s.seqcycle AS cycle
+               FROM pg_catalog.pg_sequence s
+               WHERE s.seqrelid = pg_get_serial_sequence($1, $2)::regclass`,
+              [qName, col.column_name]
+            )
+            const seq: IdentitySequence | null = seqResult.rows[0] ?? null
+            if (seq) identitySetvals.push(seq.name)
+            colSql += identityClause(col.identity_generation, seq)
+          }
           if (col.is_nullable === 'NO') colSql += ' NOT NULL'
           colDefs.push(colSql)
         }
@@ -480,7 +536,7 @@ export async function pgExport(
           deferredIndexes.push(`${idx.def};`)
         }
 
-        // Collect sequence setvals for serial/identity columns
+        // Collect sequence setvals for serial columns
         for (const col of colsResult.rows) {
           if (col.column_default && col.column_default.startsWith('nextval(')) {
             const seqMatch = col.column_default.match(/nextval\('([^']+)'/)
@@ -541,6 +597,14 @@ export async function pgExport(
           1,
           Math.min(10000, Math.floor(Number(options.dataBatchSize) || 100))
         )
+        // Explicit values for GENERATED ALWAYS identity columns need OVERRIDING SYSTEM VALUE
+        const alwaysIdentity = await client.query(
+          `SELECT 1 FROM information_schema.columns
+           WHERE table_schema = $1 AND table_name = $2 AND identity_generation = 'ALWAYS'`,
+          [table.schema, table.name]
+        )
+        const overriding = alwaysIdentity.rows.length > 0 ? '\nOVERRIDING SYSTEM VALUE' : ''
+
         await client.query('BEGIN')
         const cursorName = 'export_cursor'
         await client.query(`DECLARE ${cursorName} CURSOR FOR SELECT * FROM ${qName}`)
@@ -583,7 +647,9 @@ export async function pgExport(
             rowsExported++
           }
 
-          emit(`INSERT INTO ${qName} (${colList})\nVALUES ${valueRows.join(',\n       ')};\n\n`)
+          emit(
+            `INSERT INTO ${qName} (${colList})${overriding}\nVALUES ${valueRows.join(',\n       ')};\n\n`
+          )
 
           sendProgress('data', qName, i, tablesToExport.length)
         }
@@ -594,9 +660,10 @@ export async function pgExport(
     }
 
     // ── 5. Sequence setvals (restore current values) ────────────────────────
-    if (options.mode !== 'data-only' && options.includeSequences && sequenceSetvals.length > 0) {
+    const setvals = [...(options.includeSequences ? sequenceSetvals : []), ...identitySetvals]
+    if (options.mode !== 'data-only' && setvals.length > 0) {
       emit(`--\n-- Sequence values\n--\n\n`)
-      for (const seqName of sequenceSetvals) {
+      for (const seqName of setvals) {
         try {
           const valResult = await client.query(`SELECT last_value, is_called FROM ${seqName}`)
           if (valResult.rows.length > 0) {
