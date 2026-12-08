@@ -12,6 +12,7 @@ const cols: {
       { label: "Pricing", href: "/#pricing" },
       { label: "Download", href: "/download" },
       { label: "Compare", href: "/compare" },
+      { label: "AI on Claude Code", href: "/ai/claude-code-subscription" },
     ],
   },
   {
