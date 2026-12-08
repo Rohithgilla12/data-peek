@@ -7,6 +7,12 @@ describe('parseValue', () => {
     expect(parseValue('42', 'bigint')).toBe(42)
   })
 
+  it('leaves non-integer text in an integer column for the database to cast', () => {
+    expect(parseValue('1e3', 'integer')).toBe('1e3')
+    expect(parseValue('1.5', 'int4')).toBe('1.5')
+    expect(parseValue('-7', 'int4')).toBe(-7)
+  })
+
   it('keeps numeric values as typed', () => {
     expect(parseValue('12345678901234567.25', 'numeric')).toBe('12345678901234567.25')
   })

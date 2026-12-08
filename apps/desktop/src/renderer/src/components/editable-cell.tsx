@@ -200,7 +200,8 @@ export function parseValue(value: string, dataType: string): unknown {
   // Numbers. Values a JS number can't hold exactly (bigint past 2^53, numeric/decimal)
   // stay text; the database casts them.
   if (isIntegerType(lower)) {
-    const parsed = parseInt(value, 10)
+    if (!/^[+-]?\d+$/.test(value.trim())) return value
+    const parsed = Number(value)
     return Number.isSafeInteger(parsed) ? parsed : value
   }
   if (lower.includes('numeric') || lower.includes('decimal')) {
