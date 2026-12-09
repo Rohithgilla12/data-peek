@@ -106,6 +106,19 @@ function shouldIncludeTable(
   return tables.includes(qualified) || tables.includes(table)
 }
 
+/**
+ * `CREATE SCHEMA IF NOT EXISTS` statements for the exported schemas other than `public`.
+ *
+ * Tables, types and sequences are written with a schema-qualified name, so restoring the
+ * dump into an empty database fails with `schema "..." does not exist` unless the schema
+ * is created first. `public` always exists, so it is skipped.
+ */
+export function createSchemaStatements(schemaNames: string[], allowedSchemas: string[]): string[] {
+  return schemaNames
+    .filter((name) => name !== 'public' && shouldIncludeSchema(name, allowedSchemas))
+    .map((name) => `CREATE SCHEMA IF NOT EXISTS ${quoteIdent(name)};`)
+}
+
 export async function pgExport(
   config: ConnectionConfig,
   options: PgExportOptions,
@@ -167,6 +180,29 @@ export async function pgExport(
 
     if (options.includeTransaction) {
       emit(`BEGIN;\n\n`)
+    }
+
+    // ── 0. Schemas ──────────────────────────────────────────────────────────
+    if (options.mode !== 'data-only') {
+      if (cancelToken.cancelled) throw new Error('Export cancelled')
+
+      // Postgres reserves the pg_ prefix for system schemas (pg_toast, pg_temp_N, ...),
+      // so user schemas never start with it
+      const schemasResult = await client.query(`
+        SELECT nspname AS name
+        FROM pg_namespace
+        WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
+        ORDER BY nspname
+      `)
+      const schemaStatements = createSchemaStatements(
+        schemasResult.rows.map((row) => row.name),
+        options.schemas
+      )
+      if (schemaStatements.length > 0) {
+        emit(`--\n-- Schemas\n--\n\n`)
+        for (const statement of schemaStatements) emit(`${statement}\n`)
+        emit('\n')
+      }
     }
 
     // ── 1. Custom Types (ENUMs, composites, domains, ranges) ────────────────
