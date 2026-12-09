@@ -302,7 +302,8 @@ export async function pgExport(
     const deferredFKs: string[] = []
     const deferredIndexes: string[] = []
     const sequenceSetvals: string[] = []
-    // identity sequences are created by their column, whatever includeSequences says
+    // identity sequences are created by their column, whatever includeSequences says.
+    // In data-only mode this also holds the serial sequences behind the exported tables.
     const identitySetvals: string[] = []
 
     if (options.mode !== 'data-only') {
@@ -563,6 +564,23 @@ export async function pgExport(
           shouldIncludeTable(t.schema, t.name, options.tables, options.excludeTables)
         ) {
           tablesToExport.push({ schema: t.schema, name: t.name })
+          // The schema pass is skipped, so look up the sequences behind this table's
+          // columns here to put their values back after the data. pg_get_serial_sequence
+          // covers serial and identity columns; a nextval() default on a sequence the
+          // column does not own is found from the default expression, as in full mode.
+          const columnSequences = await client.query(
+            `SELECT pg_get_serial_sequence($1, a.attname) AS owned,
+                    pg_get_expr(d.adbin, d.adrelid) AS column_default
+             FROM pg_attribute a
+             LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped`,
+            [qualifiedName(t.schema, t.name)]
+          )
+          for (const row of columnSequences.rows) {
+            const seqName: string | undefined =
+              row.owned ?? row.column_default?.match(/^nextval\('([^']+)'/)?.[1]
+            if (seqName && !identitySetvals.includes(seqName)) identitySetvals.push(seqName)
+          }
         }
       }
     }
@@ -661,7 +679,7 @@ export async function pgExport(
 
     // ── 5. Sequence setvals (restore current values) ────────────────────────
     const setvals = [...(options.includeSequences ? sequenceSetvals : []), ...identitySetvals]
-    if (options.mode !== 'data-only' && setvals.length > 0) {
+    if (setvals.length > 0) {
       emit(`--\n-- Sequence values\n--\n\n`)
       for (const seqName of setvals) {
         try {
