@@ -5,7 +5,7 @@ vi.mock('../lib/logger', () => ({
 }))
 vi.mock('../ssh-tunnel-service', () => ({ createTunnel: vi.fn(), closeTunnel: vi.fn() }))
 
-import { identityClause } from '../pg-export'
+import { createSchemaStatements, identityClause } from '../pg-export'
 
 describe('identityClause', () => {
   it('keeps the sequence name and options', () => {
@@ -44,5 +44,20 @@ describe('identityClause', () => {
 
   it('falls back to the defaults without a sequence', () => {
     expect(identityClause('ALWAYS', null)).toBe(' GENERATED ALWAYS AS IDENTITY')
+  })
+})
+
+describe('createSchemaStatements', () => {
+  it('creates every schema except public and the system schemas', () => {
+    expect(createSchemaStatements(['App', 'public', 'information_schema', 'reports'], [])).toEqual([
+      'CREATE SCHEMA IF NOT EXISTS "App";',
+      'CREATE SCHEMA IF NOT EXISTS reports;'
+    ])
+  })
+
+  it('only creates the schemas that were selected for the export', () => {
+    expect(createSchemaStatements(['App', 'reports'], ['reports'])).toEqual([
+      'CREATE SCHEMA IF NOT EXISTS reports;'
+    ])
   })
 })
