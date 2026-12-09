@@ -5,7 +5,44 @@ vi.mock('../lib/logger', () => ({
 }))
 vi.mock('../ssh-tunnel-service', () => ({ createTunnel: vi.fn(), closeTunnel: vi.fn() }))
 
-import { createSchemaStatements, identityClause } from '../pg-export'
+vi.mock('pg', () => ({
+  Client: class {
+    connect() {
+      return Promise.resolve()
+    }
+    end() {
+      return Promise.resolve()
+    }
+    query(sql: string) {
+      if (sql.includes('FROM pg_namespace'))
+        return Promise.resolve({ rows: [{ name: 'App' }, { name: 'public' }] })
+      if (sql.includes('FROM pg_tables'))
+        return Promise.resolve({ rows: [{ schema: 'App', name: 'Orders' }] })
+      if (sql.includes('FROM information_schema.columns'))
+        return Promise.resolve({
+          rows: [
+            {
+              column_name: 'id',
+              data_type: 'integer',
+              udt_name: 'int4',
+              is_nullable: 'NO',
+              column_default: null,
+              character_maximum_length: null,
+              numeric_precision: 32,
+              numeric_scale: 0,
+              collation_name: null,
+              is_identity: 'NO',
+              identity_generation: null,
+              is_pk: true
+            }
+          ]
+        })
+      return Promise.resolve({ rows: [] })
+    }
+  }
+}))
+
+import { createSchemaStatements, identityClause, pgExport } from '../pg-export'
 
 describe('identityClause', () => {
   it('keeps the sequence name and options', () => {
@@ -50,14 +87,77 @@ describe('identityClause', () => {
 describe('createSchemaStatements', () => {
   it('creates every schema except public and the system schemas', () => {
     expect(createSchemaStatements(['App', 'public', 'information_schema', 'reports'], [])).toEqual([
-      'CREATE SCHEMA IF NOT EXISTS "App";',
-      'CREATE SCHEMA IF NOT EXISTS reports;'
+      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'App') THEN CREATE SCHEMA "App"; END IF; END $$;`,
+      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'reports') THEN CREATE SCHEMA reports; END IF; END $$;`
     ])
   })
 
   it('only creates the schemas that were selected for the export', () => {
     expect(createSchemaStatements(['App', 'reports'], ['reports'])).toEqual([
-      'CREATE SCHEMA IF NOT EXISTS reports;'
+      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'reports') THEN CREATE SCHEMA reports; END IF; END $$;`
     ])
+  })
+
+  it('escapes a single quote in the schema name', () => {
+    expect(createSchemaStatements(["o'clock"], [])).toEqual([
+      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'o''clock') THEN CREATE SCHEMA "o'clock"; END IF; END $$;`
+    ])
+  })
+})
+
+describe('pgExport wiring (mocked client)', () => {
+  const config = { host: 'h', port: 5432, database: 'd', user: 'u', password: 'p' }
+  const cancelToken = { cancelled: false }
+  const options = {
+    mode: 'full' as const,
+    schemas: [],
+    tables: [],
+    excludeTables: [],
+    includeDropStatements: false,
+    includeTransaction: false,
+    includeTypes: true,
+    includeSequences: true,
+    includeData: true,
+    includeIndexes: true,
+    includeConstraints: true,
+    includeComments: true
+  }
+
+  it('emits the schema creation before the first table', async () => {
+    const fs = await import('fs')
+    const os = await import('os')
+    const path = await import('path')
+    const file = path.join(os.tmpdir(), `pg-export-${Date.now()}.sql`)
+    try {
+      await pgExport(config as never, options as never, file, () => {}, cancelToken as never)
+      const sql = fs.readFileSync(file, 'utf8')
+      const schemaAt = sql.indexOf(`CREATE SCHEMA "App"`)
+      const tableAt = sql.indexOf(`CREATE TABLE "App"."Orders"`)
+      expect(schemaAt).toBeGreaterThan(-1)
+      expect(tableAt).toBeGreaterThan(-1)
+      expect(schemaAt).toBeLessThan(tableAt)
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  })
+
+  it('emits no schema creation in data-only mode', async () => {
+    const fs = await import('fs')
+    const os = await import('os')
+    const path = await import('path')
+    const file = path.join(os.tmpdir(), `pg-export-data-${Date.now()}.sql`)
+    try {
+      await pgExport(
+        config as never,
+        { ...options, mode: 'data-only' } as never,
+        file,
+        () => {},
+        cancelToken as never
+      )
+      const sql = fs.readFileSync(file, 'utf8')
+      expect(sql).not.toContain('CREATE SCHEMA')
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
   })
 })
