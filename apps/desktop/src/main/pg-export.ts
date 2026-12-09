@@ -565,21 +565,31 @@ export async function pgExport(
         ) {
           tablesToExport.push({ schema: t.schema, name: t.name })
           // The schema pass is skipped, so look up the sequences behind this table's
-          // columns here to put their values back after the data. pg_get_serial_sequence
-          // covers serial and identity columns; a nextval() default on a sequence the
-          // column does not own is found from the default expression, as in full mode.
+          // columns here to put their values back after the data. Catalog dependencies
+          // cover serial and identity columns (which own their sequence) as well as a
+          // nextval() default on a sequence the column does not own, and give back
+          // schema-qualified, quoted names without parsing the default expression.
           const columnSequences = await client.query(
-            `SELECT pg_get_serial_sequence($1, a.attname) AS owned,
-                    pg_get_expr(d.adbin, d.adrelid) AS column_default
+            `SELECT DISTINCT format('%I.%I', n.nspname, c.relname) AS seq_name
              FROM pg_attribute a
-             LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+             JOIN pg_class c ON c.relkind = 'S' AND (
+               EXISTS (SELECT 1 FROM pg_depend dep
+                       WHERE dep.classid = 'pg_class'::regclass AND dep.objid = c.oid
+                         AND dep.refclassid = 'pg_class'::regclass AND dep.refobjid = a.attrelid
+                         AND dep.refobjsubid = a.attnum AND dep.deptype IN ('a', 'i'))
+               OR EXISTS (SELECT 1 FROM pg_depend dep
+                          WHERE dep.classid = 'pg_attrdef'::regclass AND dep.objid = ad.oid
+                            AND dep.refclassid = 'pg_class'::regclass AND dep.refobjid = c.oid)
+             )
+             JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped`,
             [qualifiedName(t.schema, t.name)]
           )
           for (const row of columnSequences.rows) {
-            const seqName: string | undefined =
-              row.owned ?? row.column_default?.match(/^nextval\('([^']+)'/)?.[1]
-            if (seqName && !identitySetvals.includes(seqName)) identitySetvals.push(seqName)
+            if (row.seq_name && !identitySetvals.includes(row.seq_name)) {
+              identitySetvals.push(row.seq_name)
+            }
           }
         }
       }
