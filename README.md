@@ -38,11 +38,11 @@
 
 ## Install
 
-| Platform             | Command                                                        |
-| -------------------- | -------------------------------------------------------------- |
-| macOS, Linux         | `curl -fsSL https://install.cat/Rohithgilla12/data-peek \| sh` |
-| Windows (PowerShell) | `irm https://install.cat/Rohithgilla12/data-peek \| iex`       |
-| macOS (Homebrew)     | `brew install --cask Rohithgilla12/tap/data-peek`              |
+| Platform             | Command                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| macOS, Linux         | `curl -fsSL https://raw.githubusercontent.com/Rohithgilla12/data-peek/main/install.sh \| sh` |
+| Windows (PowerShell) | `irm https://raw.githubusercontent.com/Rohithgilla12/data-peek/main/install.ps1 \| iex`      |
+| macOS (Homebrew)     | `brew install --cask Rohithgilla12/tap/data-peek`                                            |
 
 Or grab a build from [Releases](https://github.com/Rohithgilla12/data-peek/releases/latest): `.dmg` for macOS (signed and notarised), `.exe` for Windows, and `.AppImage`, `.deb`, or `.tar.gz` for Linux.
 
