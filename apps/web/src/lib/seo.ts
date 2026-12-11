@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { PRO_PRICE_CENTS } from "./sale";
 
 export const SITE_CONFIG = {
   name: "data-peek",
   title: "data-peek | Fast PostgreSQL Client for Developers",
   description:
-    "A lightning-fast, beautiful PostgreSQL desktop client. Query, explore, and edit your data with a keyboard-first experience. No bloat, no subscriptions.",
+    "A fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta) on macOS, Windows, and Linux. Free for personal use. No bloat, no subscriptions.",
   url: "https://www.datapeek.dev",
   ogImage: "https://www.datapeek.dev/og-image.png",
   twitterHandle: "@gillarohith",
@@ -119,22 +120,33 @@ export function getOrganizationStructuredData() {
   });
 }
 
-export function getSoftwareApplicationStructuredData() {
+export function getSoftwareApplicationStructuredData(release?: {
+  version: string;
+  publishedAt?: string;
+}) {
   return generateStructuredData("SoftwareApplication", {
     name: SITE_CONFIG.name,
     applicationCategory: "DeveloperApplication",
     operatingSystem: ["macOS", "Windows", "Linux"],
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "USD",
-      availability: "https://schema.org/InStock",
-    },
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: "4.8",
-      ratingCount: "150",
-    },
+    offers: [
+      {
+        "@type": "Offer",
+        name: "Personal",
+        price: "0",
+        priceCurrency: "USD",
+        availability: "https://schema.org/InStock",
+      },
+      {
+        "@type": "Offer",
+        name: "Pro",
+        price: (PRO_PRICE_CENTS / 100).toFixed(2),
+        priceCurrency: "USD",
+        availability: "https://schema.org/InStock",
+        url: `${SITE_CONFIG.url}/pricing`,
+      },
+    ],
+    ...(release && { softwareVersion: release.version }),
+    ...(release?.publishedAt && { dateModified: release.publishedAt }),
     description: SITE_CONFIG.description,
     url: SITE_CONFIG.url,
     downloadUrl: `${SITE_CONFIG.url}/download`,

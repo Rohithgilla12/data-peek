@@ -49,6 +49,7 @@ export async function generateMetadata({
     keywords: post.tags,
     type: "article",
     publishedTime: post.date,
+    modifiedTime: post.updated ?? post.date,
     authors: [post.author],
     tags: post.tags,
   });
@@ -85,6 +86,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             title: post.title,
             description: post.description,
             publishedTime: post.date,
+            modifiedTime: post.updated ?? post.date,
             author: post.author,
             url: postUrl,
           },
@@ -163,6 +165,14 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 <div className="flex items-center gap-3 text-(--color-text-muted) font-mono text-[10px] uppercase tracking-widest">
                   <Calendar className="w-4 h-4" />
                   <time dateTime={post.date}>{formatDate(post.date)}</time>
+                  {post.updated && (
+                    <span>
+                      · Updated{" "}
+                      <time dateTime={post.updated}>
+                        {formatDate(post.updated)}
+                      </time>
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 text-(--color-text-muted) font-mono text-[10px] uppercase tracking-widest">

@@ -14,6 +14,7 @@ export interface BlogPost {
   title: string;
   description: string;
   date: string;
+  updated?: string;
   author: string;
   tags: string[];
   readingTime: string;
@@ -26,6 +27,7 @@ export interface BlogPostMeta {
   title: string;
   description: string;
   date: string;
+  updated?: string;
   author: string;
   tags: string[];
   readingTime: string;
@@ -54,6 +56,7 @@ export function getBlogPosts(): BlogPostMeta[] {
         title: data.title || slug,
         description: data.description || "",
         date: data.date || new Date().toISOString(),
+        updated: data.updated,
         author: data.author || "data-peek team",
         tags: data.tags || [],
         readingTime: stats.text,
@@ -82,6 +85,7 @@ export function getBlogPost(slug: string): BlogPost | null {
     title: data.title || slug,
     description: data.description || "",
     date: data.date || new Date().toISOString(),
+    updated: data.updated,
     author: data.author || "data-peek team",
     tags: data.tags || [],
     readingTime: stats.text,

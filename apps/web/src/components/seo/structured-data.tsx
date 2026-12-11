@@ -20,6 +20,7 @@ interface StructuredDataProps {
     };
     breadcrumb?: Array<{ name: string; url: string }>;
     faq?: Array<{ question: string; answer: string }>;
+    release?: { version: string; publishedAt?: string };
   };
 }
 
@@ -31,7 +32,7 @@ export function StructuredData({ type, data }: StructuredDataProps) {
       structuredData = getOrganizationStructuredData();
       break;
     case "software":
-      structuredData = getSoftwareApplicationStructuredData();
+      structuredData = getSoftwareApplicationStructuredData(data?.release);
       break;
     case "article":
       if (!data?.article) {

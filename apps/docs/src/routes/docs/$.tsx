@@ -15,6 +15,7 @@ import {
   DOCS_CONFIG,
   getTechArticleStructuredData,
   getBreadcrumbStructuredData,
+  markdownUrl,
 } from "@/lib/seo";
 
 const loader = createServerFn({ method: "GET" })
@@ -78,7 +79,17 @@ export const Route = createFileRoute("/docs/$")({
       type: "article",
     });
 
-    return { meta, links: canonicalLinks(loaderData.url) };
+    return {
+      meta,
+      links: [
+        ...canonicalLinks(loaderData.url),
+        {
+          rel: "alternate",
+          type: "text/markdown",
+          href: markdownUrl(loaderData.url),
+        },
+      ],
+    };
   },
 });
 
