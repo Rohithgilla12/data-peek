@@ -908,7 +908,9 @@ export function EditableDataTable<TData extends Record<string, unknown>>({
                 enumValues={col.enumValues}
                 columnName={col.name}
                 onStartEdit={() => startCellEdit(tabId, rowIndex, col.name)}
-                onSave={(newValue) => updateCellValue(tabId, originalRow, col.name, newValue)}
+                onSave={(newValue) =>
+                  updateCellValue(tabId, originalRow, col.name, newValue, col.dataType)
+                }
                 onCancel={() => cancelCellEdit(tabId)}
                 onRevert={
                   isModified ? () => revertCellChange(tabId, originalRow, col.name) : undefined
