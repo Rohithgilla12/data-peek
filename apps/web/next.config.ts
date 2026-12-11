@@ -26,7 +26,12 @@ const nextConfig: NextConfig = {
       { type: "header" as const, key: "accept", value: ".*text/markdown.*" },
     ];
     return {
+      // The first match wins, so the .md aliases must come before /blog/:slug,
+      // which would otherwise capture "post.md" as the slug.
       beforeFiles: [
+        { source: "/index.md", destination: "/md" },
+        { source: "/pricing.md", destination: "/md/pricing" },
+        { source: "/blog/:slug.md", destination: "/md/blog/:slug" },
         { source: "/", has: wantsMarkdown, destination: "/md" },
         { source: "/pricing", has: wantsMarkdown, destination: "/md/pricing" },
         {
@@ -34,9 +39,6 @@ const nextConfig: NextConfig = {
           has: wantsMarkdown,
           destination: "/md/blog/:slug",
         },
-        { source: "/index.md", destination: "/md" },
-        { source: "/pricing.md", destination: "/md/pricing" },
-        { source: "/blog/:slug.md", destination: "/md/blog/:slug" },
       ],
       afterFiles: [],
       fallback: [],

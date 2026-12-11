@@ -14,6 +14,8 @@ export async function getCurrentRelease(): Promise<CurrentRelease> {
       {
         headers: { Accept: "application/vnd.github+json" },
         next: { revalidate: 86400 },
+        // The root layout awaits this, so a stalled GitHub must not hold up pages.
+        signal: AbortSignal.timeout(3000),
       },
     );
     if (!res.ok) return { version: appVersion };
