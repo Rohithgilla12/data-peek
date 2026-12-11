@@ -10,6 +10,7 @@ import {
 } from "@/lib/seo";
 import { ReactScan } from "@/components/marketing/react-scan";
 import { StructuredData } from "@/components/seo/structured-data";
+import { getCurrentRelease } from "@/lib/release";
 
 export const metadata: Metadata = generateSeoMetadata({
   title: SITE_CONFIG.title,
@@ -34,11 +35,13 @@ export const metadata: Metadata = generateSeoMetadata({
   ],
 });
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const release = await getCurrentRelease();
+
   return (
     <ClerkProvider
       appearance={{
@@ -54,7 +57,7 @@ export default function RootLayout({
         <body className="antialiased">
           <ReactScan />
           <StructuredData type="organization" />
-          <StructuredData type="software" />
+          <StructuredData type="software" data={{ release }} />
           {children}
           <Script id="microsoft-clarity" strategy="afterInteractive">
             {`
