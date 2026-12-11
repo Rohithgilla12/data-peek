@@ -6,50 +6,13 @@ import { useSaleShown } from "@/hooks/use-sale-shown";
 import {
   BLACK_FRIDAY,
   formatUsd,
+  formatAsOf,
+  PRICES_AS_OF,
   PRO_PRICE_CENTS,
   saleLastDay,
   salePriceCents,
 } from "@/lib/sale";
-
-type TierShape = {
-  name: string;
-  price: string;
-  priceMeta?: string;
-  oldPrice?: string;
-  badge?: string;
-  tagline: string;
-  features: string[];
-};
-
-const personal: TierShape = {
-  name: "Personal",
-  price: "$0",
-  tagline: "Solo devs, OSS, side projects, students.",
-  features: [
-    "All features unlocked",
-    "AI on your Claude Code, Codex, or Antigravity plan, or your own key",
-    "Postgres, MySQL, SQL Server, SQLite, ClickHouse",
-    "Unlimited connections & history",
-    "All future updates",
-  ],
-};
-
-const pro: TierShape = {
-  name: "Pro",
-  price: formatUsd(PRO_PRICE_CENTS),
-  priceMeta: "1 year of updates",
-  oldPrice: "$99",
-  badge: "70% off",
-  tagline: "Commercial use inside a for-profit team.",
-  features: [
-    "Everything in Personal",
-    "Commercial use at work & for clients",
-    "Every update for 12 months",
-    "3 device activations",
-    "Your version keeps working forever",
-    "30-day money-back guarantee",
-  ],
-};
+import { personal, pro, type TierShape } from "@/lib/pricing-tiers";
 
 function Check() {
   return (
@@ -219,6 +182,11 @@ export function Pricing() {
             )}
           </Tier>
         </div>
+
+        <p className="mt-4 text-[11.5px] text-[var(--n-fg-faint)]">
+          Prices in US dollars, as of{" "}
+          <time dateTime={PRICES_AS_OF}>{formatAsOf(PRICES_AS_OF)}</time>.
+        </p>
 
         {/* Honor system */}
         <div
