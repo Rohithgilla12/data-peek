@@ -302,7 +302,8 @@ export async function pgExport(
     const deferredFKs: string[] = []
     const deferredIndexes: string[] = []
     const sequenceSetvals: string[] = []
-    // identity sequences are created by their column, whatever includeSequences says
+    // identity sequences are created by their column, whatever includeSequences says.
+    // In data-only mode this also holds the serial sequences behind the exported tables.
     const identitySetvals: string[] = []
 
     if (options.mode !== 'data-only') {
@@ -563,6 +564,33 @@ export async function pgExport(
           shouldIncludeTable(t.schema, t.name, options.tables, options.excludeTables)
         ) {
           tablesToExport.push({ schema: t.schema, name: t.name })
+          // The schema pass is skipped, so look up the sequences behind this table's
+          // columns here to put their values back after the data. Catalog dependencies
+          // cover serial and identity columns (which own their sequence) as well as a
+          // nextval() default on a sequence the column does not own, and give back
+          // schema-qualified, quoted names without parsing the default expression.
+          const columnSequences = await client.query(
+            `SELECT DISTINCT format('%I.%I', n.nspname, c.relname) AS seq_name
+             FROM pg_attribute a
+             LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+             JOIN pg_class c ON c.relkind = 'S' AND (
+               EXISTS (SELECT 1 FROM pg_depend dep
+                       WHERE dep.classid = 'pg_class'::regclass AND dep.objid = c.oid
+                         AND dep.refclassid = 'pg_class'::regclass AND dep.refobjid = a.attrelid
+                         AND dep.refobjsubid = a.attnum AND dep.deptype IN ('a', 'i'))
+               OR EXISTS (SELECT 1 FROM pg_depend dep
+                          WHERE dep.classid = 'pg_attrdef'::regclass AND dep.objid = ad.oid
+                            AND dep.refclassid = 'pg_class'::regclass AND dep.refobjid = c.oid)
+             )
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped`,
+            [qualifiedName(t.schema, t.name)]
+          )
+          for (const row of columnSequences.rows) {
+            if (row.seq_name && !identitySetvals.includes(row.seq_name)) {
+              identitySetvals.push(row.seq_name)
+            }
+          }
         }
       }
     }
@@ -661,7 +689,7 @@ export async function pgExport(
 
     // ── 5. Sequence setvals (restore current values) ────────────────────────
     const setvals = [...(options.includeSequences ? sequenceSetvals : []), ...identitySetvals]
-    if (options.mode !== 'data-only' && setvals.length > 0) {
+    if (setvals.length > 0) {
       emit(`--\n-- Sequence values\n--\n\n`)
       for (const seqName of setvals) {
         try {

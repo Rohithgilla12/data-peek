@@ -5,7 +5,27 @@ vi.mock('../lib/logger', () => ({
 }))
 vi.mock('../ssh-tunnel-service', () => ({ createTunnel: vi.fn(), closeTunnel: vi.fn() }))
 
-import { identityClause } from '../pg-export'
+vi.mock('pg', () => ({
+  Client: class {
+    connect() {
+      return Promise.resolve()
+    }
+    end() {
+      return Promise.resolve()
+    }
+    query(sql: string) {
+      if (sql.includes('FROM pg_tables'))
+        return Promise.resolve({ rows: [{ schema: 'App', name: 'Orders' }] })
+      if (sql.includes('FROM pg_attribute'))
+        return Promise.resolve({ rows: [{ seq_name: 'App.Orders_id_seq' }] })
+      if (sql.includes('last_value, is_called'))
+        return Promise.resolve({ rows: [{ last_value: '7', is_called: true }] })
+      return Promise.resolve({ rows: [] })
+    }
+  }
+}))
+
+import { identityClause, pgExport } from '../pg-export'
 
 describe('identityClause', () => {
   it('keeps the sequence name and options', () => {
@@ -44,5 +64,38 @@ describe('identityClause', () => {
 
   it('falls back to the defaults without a sequence', () => {
     expect(identityClause('ALWAYS', null)).toBe(' GENERATED ALWAYS AS IDENTITY')
+  })
+})
+
+describe('pgExport data-only setvals (mocked client)', () => {
+  const config = { host: 'h', port: 5432, database: 'd', user: 'u', password: 'p' }
+  const cancelToken = { cancelled: false }
+  const options = {
+    mode: 'data-only' as const,
+    schemas: [],
+    tables: [],
+    excludeTables: [],
+    includeDropStatements: false,
+    includeTransaction: false,
+    includeTypes: true,
+    includeSequences: true,
+    includeData: true,
+    includeIndexes: true,
+    includeConstraints: true,
+    includeComments: true
+  }
+
+  it('restores sequence values after the data', async () => {
+    const fs = await import('fs')
+    const os = await import('os')
+    const path = await import('path')
+    const file = path.join(os.tmpdir(), `pg-export-setval-${Date.now()}.sql`)
+    try {
+      await pgExport(config as never, options as never, file, () => {}, cancelToken as never)
+      const sql = fs.readFileSync(file, 'utf8')
+      expect(sql).toContain("SELECT pg_catalog.setval('App.Orders_id_seq', 7, true);")
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
   })
 })
