@@ -65,11 +65,6 @@ export default function RootLayout({
               })(window, document, "clarity", "script", "ukb66wt82h");
             `}
           </Script>
-          <Script
-            src="https://scripts.simpleanalyticscdn.com/latest.js"
-            strategy="afterInteractive"
-            async
-          />
           <Analytics />
           <SpeedInsights />
         </body>
