@@ -131,6 +131,25 @@ describe('useEditStore', () => {
       expect(store.isCellModified(tabId, originalRow, 'name')).toBe(false)
     })
 
+    it('records a change between a JSON scalar and the same text as a string on a jsonb column', () => {
+      const store = useEditStore.getState()
+      const originalRow = { id: 1, name: true, email: 'test@test.com' }
+
+      store.updateCellValue(tabId, originalRow, 'name', 'true', 'jsonb')
+
+      expect(store.isCellModified(tabId, originalRow, 'name')).toBe(true)
+      expect(store.getModifiedCellValue(tabId, originalRow, 'name')).toBe('true')
+    })
+
+    it('still ignores a number equal to the text an int8 column returned', () => {
+      const store = useEditStore.getState()
+      const originalRow = { id: 1, name: '42', email: 'test@test.com' }
+
+      store.updateCellValue(tabId, originalRow, 'name', 42, 'int8')
+
+      expect(store.isCellModified(tabId, originalRow, 'name')).toBe(false)
+    })
+
     it('treats empty string as null when the original value is null', () => {
       const store = useEditStore.getState()
       const originalRow = { id: 1, name: null, email: 'test@test.com' }

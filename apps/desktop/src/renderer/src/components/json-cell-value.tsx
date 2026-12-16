@@ -176,6 +176,15 @@ function generateJsonPreview(value: unknown, maxLength = 50): string {
   return `{${entries.join(', ')}${suffix}}`
 }
 
+/**
+ * The text the JSON editor starts with. A string is shown as it is (some drivers hand back
+ * raw JSON text), anything else is pretty-printed.
+ */
+export function initialJsonEditText(value: unknown): string {
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+}
+
 // Editable JSON editor component for edit mode
 export function JsonCellEditor({
   value,
@@ -190,14 +199,17 @@ export function JsonCellEditor({
 }) {
   const expandJsonByDefault = useSettingsStore((s) => s.expandJsonByDefault)
   const jsonExpandDepth = useSettingsStore((s) => s.jsonExpandDepth)
-  const [editValue, setEditValue] = React.useState(() => {
-    if (typeof value === 'string') return value
-    return JSON.stringify(value, null, 2)
-  })
+  const [editValue, setEditValue] = React.useState(() => initialJsonEditText(value))
   const [error, setError] = React.useState<string | null>(null)
   const { copied, copy } = useCopyToClipboard()
 
   const handleSave = () => {
+    // Saving without typing is not an edit. Re-parsing the untouched text would turn a
+    // JSON string such as "42" (shown as 42) into a number and stage a change.
+    if (editValue === initialJsonEditText(value)) {
+      onCancel()
+      return
+    }
     if (editValue.trim() === '') {
       onSave(null)
       return
