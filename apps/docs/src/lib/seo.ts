@@ -78,6 +78,10 @@ export function canonicalLinks(path = "") {
   return [{ rel: "canonical", href: `${DOCS_CONFIG.url}${path}` }];
 }
 
+export function markdownUrl(path: string) {
+  return `${DOCS_CONFIG.url}${path}.md`;
+}
+
 export function getTechArticleStructuredData({
   title,
   description,

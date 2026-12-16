@@ -1,6 +1,17 @@
 import { FLOAT_URL } from "./float";
 
 export const PRO_PRICE_CENTS = 2900;
+// The date the prices on the site were last checked. Bump it with any price change.
+export const PRICES_AS_OF = "2026-12-11";
+
+export function formatAsOf(isoDate: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(isoDate));
+}
 
 export const BLACK_FRIDAY = {
   code: "BF26PEEK",

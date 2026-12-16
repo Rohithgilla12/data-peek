@@ -5,7 +5,7 @@ import { Faq } from "@/components/marketing/faq";
 import { Footer } from "@/components/marketing/footer";
 import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = generateSeoMetadata({
+const seoMetadata = generateSeoMetadata({
   title: "Pricing",
   description:
     "data-peek is free for personal use. Pro for commercial use is one $29 payment for a year of updates on 3 devices. Your version keeps working forever, and nothing renews automatically.",
@@ -18,6 +18,14 @@ export const metadata: Metadata = generateSeoMetadata({
   ],
   path: "/pricing",
 });
+
+export const metadata: Metadata = {
+  ...seoMetadata,
+  alternates: {
+    ...seoMetadata.alternates,
+    types: { "text/markdown": "/pricing.md" },
+  },
+};
 
 export default function PricingPage() {
   return (

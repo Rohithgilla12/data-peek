@@ -19,6 +19,37 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  // Agents that ask for markdown get the /md route for the same page, and every
+  // page with a markdown twin also answers at <path>.md.
+  async rewrites() {
+    const wantsMarkdown = [
+      { type: "header" as const, key: "accept", value: ".*text/markdown.*" },
+    ];
+    return {
+      // The first match wins, so the .md aliases must come before /blog/:slug,
+      // which would otherwise capture "post.md" as the slug.
+      beforeFiles: [
+        { source: "/index.md", destination: "/md" },
+        { source: "/pricing.md", destination: "/md/pricing" },
+        { source: "/blog/:slug.md", destination: "/md/blog/:slug" },
+        { source: "/", has: wantsMarkdown, destination: "/md" },
+        { source: "/pricing", has: wantsMarkdown, destination: "/md/pricing" },
+        {
+          source: "/blog/:slug",
+          has: wantsMarkdown,
+          destination: "/md/blog/:slug",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
+  async headers() {
+    return ["/", "/pricing", "/blog/:slug"].map((source) => ({
+      source,
+      headers: [{ key: "Vary", value: "Accept" }],
+    }));
+  },
   // Redirect non-www to www for SEO consistency
   async redirects() {
     return [

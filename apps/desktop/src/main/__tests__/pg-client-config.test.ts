@@ -172,4 +172,9 @@ describe('registerPgTypeParsers', () => {
     expect(pgTypes.getTypeParser(1114, 'text')('2026-01-15 10:30:00')).toBe('2026-01-15 10:30:00')
     expect(pgTypes.getTypeParser(1082, 'text')('2026-01-15')).toBe('2026-01-15')
   })
+
+  it('returns interval values as the text Postgres sent instead of an object', () => {
+    registerPgTypeParsers()
+    expect(pgTypes.getTypeParser(1186, 'text')('3 days 04:05:06')).toBe('3 days 04:05:06')
+  })
 })

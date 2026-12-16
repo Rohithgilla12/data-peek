@@ -10,7 +10,7 @@ import { Cta } from "@/components/marketing/cta";
 import { Footer } from "@/components/marketing/footer";
 import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = generateSeoMetadata({
+const seoMetadata = generateSeoMetadata({
   title: "data-peek | Fast PostgreSQL Client for Developers",
   description:
     "A lightning-fast SQL client with AI that runs on your Claude Code, Codex, or Antigravity subscription. Query, explore, and edit PostgreSQL, MySQL, SQL Server, and SQLite, and query ClickHouse (beta). Free for personal use.",
@@ -36,6 +36,14 @@ export const metadata: Metadata = generateSeoMetadata({
   ],
   path: "/",
 });
+
+export const metadata: Metadata = {
+  ...seoMetadata,
+  alternates: {
+    ...seoMetadata.alternates,
+    types: { "text/markdown": "/index.md" },
+  },
+};
 
 export default function Home() {
   return (

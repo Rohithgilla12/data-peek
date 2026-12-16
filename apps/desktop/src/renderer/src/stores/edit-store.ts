@@ -56,7 +56,8 @@ interface EditStoreState {
     tabId: string,
     originalRow: Record<string, unknown>,
     columnName: string,
-    value: unknown
+    value: unknown,
+    dataType?: string
   ) => void
   getModifiedCellValue: (
     tabId: string,
@@ -253,7 +254,7 @@ export const useEditStore = create<EditStoreState>()((set, get) => ({
     })
   },
 
-  updateCellValue: (tabId, originalRow, columnName, value) => {
+  updateCellValue: (tabId, originalRow, columnName, value, dataType) => {
     set((state) => {
       const existing = state.tabEdits.get(tabId)
       if (!existing?.context) return state
@@ -274,12 +275,18 @@ export const useEditStore = create<EditStoreState>()((set, get) => ({
       const rowCells = new Map(newModifiedCells.get(rowKey) ?? [])
 
       const originalValue = originalRow[columnName]
-      // Drivers return some numbers as text (pg int8/numeric), so 42 and '42' are the same value
+      // Drivers return some numbers as text (pg int8/numeric), so 42 and '42' are the same value.
+      // json/jsonb is the exception: there the JavaScript type is the stored JSON type, so
+      // true -> "true" and 42 -> "42" are real changes.
+      const isJsonColumn = dataType?.toLowerCase().includes('json') ?? false
       const isScalar = (v: unknown) => v !== null && typeof v !== 'object'
       const isReverted =
         value === originalValue ||
         (value === '' && originalValue === null) ||
-        (isScalar(value) && isScalar(originalValue) && String(value) === String(originalValue))
+        (!isJsonColumn &&
+          isScalar(value) &&
+          isScalar(originalValue) &&
+          String(value) === String(originalValue))
 
       if (isReverted) {
         rowCells.delete(columnName)
