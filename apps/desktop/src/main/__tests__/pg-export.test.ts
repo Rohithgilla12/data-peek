@@ -37,6 +37,10 @@ vi.mock('pg', () => ({
             }
           ]
         })
+      if (sql.includes('AS seq_name'))
+        return Promise.resolve({ rows: [{ seq_name: 'App.Orders_id_seq' }] })
+      if (sql.includes('last_value, is_called'))
+        return Promise.resolve({ rows: [{ last_value: '7', is_called: true }] })
       return Promise.resolve({ rows: [] })
     }
   }
@@ -156,6 +160,39 @@ describe('pgExport wiring (mocked client)', () => {
       )
       const sql = fs.readFileSync(file, 'utf8')
       expect(sql).not.toContain('CREATE SCHEMA')
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  })
+})
+
+describe('pgExport data-only setvals (mocked client)', () => {
+  const config = { host: 'h', port: 5432, database: 'd', user: 'u', password: 'p' }
+  const cancelToken = { cancelled: false }
+  const options = {
+    mode: 'data-only' as const,
+    schemas: [],
+    tables: [],
+    excludeTables: [],
+    includeDropStatements: false,
+    includeTransaction: false,
+    includeTypes: true,
+    includeSequences: true,
+    includeData: true,
+    includeIndexes: true,
+    includeConstraints: true,
+    includeComments: true
+  }
+
+  it('restores sequence values after the data', async () => {
+    const fs = await import('fs')
+    const os = await import('os')
+    const path = await import('path')
+    const file = path.join(os.tmpdir(), `pg-export-setval-${Date.now()}.sql`)
+    try {
+      await pgExport(config as never, options as never, file, () => {}, cancelToken as never)
+      const sql = fs.readFileSync(file, 'utf8')
+      expect(sql).toContain("SELECT pg_catalog.setval('App.Orders_id_seq', 7, true);")
     } finally {
       fs.rmSync(file, { force: true })
     }
