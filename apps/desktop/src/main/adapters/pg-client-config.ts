@@ -9,7 +9,9 @@ import type { ConnectionConfig } from '@shared/index'
  * Date conversion can't shift a UTC-stored value to local time. (1184, timestamptz,
  * is left alone — that one *should* shift.) `date` (OID 1082) stays a raw `YYYY-MM-DD`
  * string for the same reason: as a Date it is local midnight, and toISOString() moves
- * it to the previous day ahead of UTC.
+ * it to the previous day ahead of UTC. `interval` (OID 1186) is returned as the text
+ * Postgres wrote (for example `3 days 04:05:06`): pg's default parser turns it into an
+ * object, which the grid shows as `[object Object]` and which cannot be saved back.
  *
  * pg keeps parsers in process-global state, so this is idempotent but every connection
  * path has to call it: registration used to be a side effect of building the first
@@ -19,6 +21,7 @@ import type { ConnectionConfig } from '@shared/index'
 export function registerPgTypeParsers(): void {
   pgTypes.setTypeParser(1114, (val: string) => val)
   pgTypes.setTypeParser(1082, (val: string) => val)
+  pgTypes.setTypeParser(1186, (val: string) => val)
 }
 
 /**
