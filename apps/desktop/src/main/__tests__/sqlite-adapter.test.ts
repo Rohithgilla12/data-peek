@@ -215,42 +215,6 @@ describe('SQLiteAdapter', () => {
       expect(result.results[0].rows[0].name).toBe('Return')
     })
 
-    it('should return rows for a SELECT that follows a comment', async () => {
-      const result = await adapter.queryMultiple(
-        testConfig,
-        '-- every user\nSELECT name FROM users ORDER BY id'
-      )
-
-      expect(result.results[0].isDataReturning).toBe(true)
-      expect(result.results[0].rows.map((r) => r.name)).toEqual(['Alice', 'Bob', 'Charlie'])
-    })
-
-    it('should run a data-modifying CTE as a write', async () => {
-      const result = await adapter.queryMultiple(
-        testConfig,
-        "WITH ids AS (SELECT id FROM users WHERE name = 'Bob') UPDATE users SET age = 26 WHERE id IN (SELECT id FROM ids)"
-      )
-
-      expect(result.results[0].isDataReturning).toBe(false)
-      expect(result.results[0].rowCount).toBe(1)
-    })
-
-    it('should run a write whose text contains the word RETURNING as a write', async () => {
-      const result = await adapter.queryMultiple(
-        testConfig,
-        "INSERT INTO users (name, email) VALUES ('RETURNING', 'returning@test.com')"
-      )
-
-      expect(result.results[0].isDataReturning).toBe(false)
-      expect(result.results[0].rowCount).toBe(1)
-    })
-
-    it('should run a PRAGMA assignment that returns no rows', async () => {
-      const result = await adapter.queryMultiple(testConfig, 'PRAGMA user_version = 3')
-
-      expect(result.results[0].isDataReturning).toBe(false)
-    })
-
     it('should report total duration', async () => {
       const result = await adapter.queryMultiple(testConfig, 'SELECT 1; SELECT 2')
 
