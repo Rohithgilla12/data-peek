@@ -6,13 +6,14 @@ import Database from 'better-sqlite3'
 import type { ConnectionConfig } from '@shared/index'
 import { SQLiteAdapter } from '../adapters/sqlite-adapter'
 
-// better-sqlite3 is compiled for Electron's ABI; under plain node the whole
-// suite skips. Run for real via `pnpm test:electron`.
+// Plain Node can skip an incompatible native binding. Electron runs this
+// suite explicitly through pnpm test:electron and requires the binding.
 const sqliteAvailable = (() => {
   try {
     new Database(':memory:').close()
     return true
-  } catch {
+  } catch (error) {
+    if (process.env.ELECTRON_RUN_AS_NODE === '1') throw error
     return false
   }
 })()
