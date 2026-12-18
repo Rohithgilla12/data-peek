@@ -88,24 +88,6 @@ const PragmaForeignKey = z.object({
 const splitSqliteStatements = (sql: string) => splitStatements(sql, 'sqlite')
 
 /**
- * Check if a SQL statement is data-returning (SELECT, RETURNING, etc.)
- */
-function isDataReturningStatement(sql: string): boolean {
-  const normalized = sql.trim().toUpperCase()
-  // SELECT statements return data
-  if (normalized.startsWith('SELECT')) return true
-  // WITH ... SELECT (CTEs)
-  if (normalized.startsWith('WITH') && normalized.includes('SELECT')) return true
-  // RETURNING clause in INSERT/UPDATE/DELETE (SQLite 3.35+)
-  if (normalized.includes('RETURNING')) return true
-  // PRAGMA queries return data
-  if (normalized.startsWith('PRAGMA')) return true
-  // EXPLAIN
-  if (normalized.startsWith('EXPLAIN')) return true
-  return false
-}
-
-/**
  * Map SQLite type affinity to a normalized type name
  */
 function normalizeSqliteType(type: string): string {
@@ -252,8 +234,8 @@ export class SQLiteAdapter implements DatabaseAdapter {
         const stmtStart = Date.now()
 
         try {
-          const isDataReturning = isDataReturningStatement(statement)
           const stmt = db.prepare(statement)
+          const isDataReturning = stmt.reader
 
           let rows: Record<string, unknown>[] = []
           let fields: QueryField[] = []
