@@ -126,7 +126,7 @@ export function AIMessage({
     if (!pinnableSql || !connection) return
     setPinBusy(true)
     try {
-      const run = await window.api.db.query(connection, pinnableSql)
+      const run = await window.api.db.queryReadOnly(connection, pinnableSql)
       const rows = (run.success && (run.data as { rows?: Record<string, unknown>[] })?.rows) || []
       const cols = rows[0] ? Object.keys(rows[0]) : []
       const source = toWidgetSource()
@@ -195,9 +195,10 @@ export function AIMessage({
     setTimeout(() => setCopiedContent(false), 1500)
   }
 
-  // Execute query inline and show results in chat
+  // Execute query inline and show results in chat. Runs the app starts on its own
+  // use the read-only path; only an explicit Run click may use the read-write one.
   const handleExecuteInline = React.useCallback(
-    async (sql: string) => {
+    async (sql: string, readOnly = false) => {
       if (!connection || queryExecuting) return
 
       setQueryExecuting(true)
@@ -206,7 +207,9 @@ export function AIMessage({
       const startTime = performance.now()
 
       try {
-        const response = await window.api.db.query(connection, sql)
+        const response = readOnly
+          ? await window.api.db.queryReadOnly(connection, sql)
+          : await window.api.db.query(connection, sql)
         const duration = Math.round(performance.now() - startTime)
 
         if (response.success && response.data) {
@@ -255,7 +258,7 @@ export function AIMessage({
     if (rd?.type !== 'query') return
     if (rd.requiresConfirmation || !isReadOnlySql(rd.sql)) return
     if (!connection || queryResult || queryExecuting || queryError) return
-    void handleExecuteInline(rd.sql)
+    void handleExecuteInline(rd.sql, true)
   }, [
     isUser,
     message.responseData,
@@ -278,10 +281,10 @@ export function AIMessage({
       const fetchChartData = async () => {
         setChartLoading(true)
         try {
-          const response = await window.api.db.query(
-            connection,
-            (message.responseData as AIChartData).sql
-          )
+          // Model-written SQL that runs without a click: read-only path only.
+          const sql = (message.responseData as AIChartData).sql
+          if (!isReadOnlySql(sql)) throw new Error('Not run: the query is not read-only')
+          const response = await window.api.db.queryReadOnly(connection, sql)
           if (response.success && response.data) {
             const data = response.data as { rows: Record<string, unknown>[] }
             setChartData(data.rows)
@@ -310,10 +313,10 @@ export function AIMessage({
       const fetchMetricData = async () => {
         setMetricLoading(true)
         try {
-          const response = await window.api.db.query(
-            connection,
-            (message.responseData as AIMetricData).sql
-          )
+          // Model-written SQL that runs without a click: read-only path only.
+          const sql = (message.responseData as AIMetricData).sql
+          if (!isReadOnlySql(sql)) throw new Error('Not run: the query is not read-only')
+          const response = await window.api.db.queryReadOnly(connection, sql)
           if (response.success && response.data) {
             const data = response.data as { rows: Record<string, unknown>[] }
             const firstRow = data.rows[0]

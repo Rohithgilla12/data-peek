@@ -36,7 +36,7 @@ function ReportWidgetView({
     setLoading(true)
     setError(null)
     window.api.db
-      .query(connection, widget.sql)
+      .queryReadOnly(connection, widget.sql)
       .then((res) => {
         if (cancelled) return
         if (res.success && res.data) {

@@ -78,7 +78,7 @@ export function AIWidgetDialog({ open, onOpenChange, dashboardId }: AIWidgetDial
 
       // Resolve real column names by running the (read-only) query once so the
       // widget config points at columns that actually exist.
-      const run = await window.api.db.query(connection, data.sql)
+      const run = await window.api.db.queryReadOnly(connection, data.sql)
       const rows = (run.success && (run.data as { rows?: Record<string, unknown>[] })?.rows) || []
       const cols = rows[0] ? Object.keys(rows[0]) : []
 

@@ -490,11 +490,18 @@ const SQL_READ_FIRST = /^\(*\s*(select|with|show|explain|describe|desc|table|val
  * user click Run than to auto-execute something mutating).
  */
 export function isReadOnlySql(sql: string): boolean {
-  const stripped = sql
-    .replace(/--[^\n]*/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^']|'')*'/g, "''")
-    .replace(/"(?:[^"]|"")*"/g, '""');
+  // Backslash escapes and dollar-quoting change where a literal ends depending on
+  // the dialect and server settings, so a regex can't place them safely. Neither
+  // is needed in a query worth auto-running: refuse rather than guess.
+  if (sql.includes("\\") || /\$[A-Za-z_]*\$/.test(sql)) return false;
+  // One left-to-right pass, so whichever of comment or literal starts first wins:
+  // `'--'` stays a string and `/* ' */` stays a comment. An unterminated literal
+  // or comment matches none of these and is rejected below.
+  const stripped = sql.replace(
+    /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"/g,
+    (token) => (token[0] === "'" ? "''" : token[0] === '"' ? '""' : " "),
+  );
+  if (/['"]|\/\*/.test(stripped.replace(/''|""/g, ""))) return false;
   // Single statement only — drop a lone trailing semicolon, then reject any more.
   const body = stripped.trim().replace(/;\s*$/, "");
   if (!body || body.includes(";")) return false;

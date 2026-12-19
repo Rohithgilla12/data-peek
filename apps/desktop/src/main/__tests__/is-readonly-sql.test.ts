@@ -38,4 +38,24 @@ describe('isReadOnlySql', () => {
     )
     expect(isReadOnlySql('')).toBe(false)
   })
+
+  it('is not fooled by comment markers inside literals or quotes inside comments', () => {
+    expect(isReadOnlySql("SELECT '--'; DELETE FROM users; SELECT '--'")).toBe(false)
+    expect(isReadOnlySql("SELECT '/*'; DELETE FROM users; SELECT '*/'")).toBe(false)
+    expect(isReadOnlySql("SELECT 1 /*'*/ ; DELETE FROM users /*'*/")).toBe(false)
+    expect(isReadOnlySql("SELECT * FROM users /*'*/ INTO DUMPFILE '/tmp/x' /*'*/")).toBe(false)
+    expect(isReadOnlySql("SELECT 1 /*'*/ COMMIT INSERT INTO t VALUES (1) /*'*/")).toBe(false)
+    // Still accepts the ordinary cases.
+    expect(isReadOnlySql("SELECT '--not a comment' AS s -- trailing ; comment")).toBe(true)
+    expect(isReadOnlySql("SELECT 'it''s' /* a; comment */ FROM t")).toBe(true)
+  })
+
+  it('refuses backslash escapes, dollar quoting, and unterminated literals', () => {
+    expect(isReadOnlySql("SELECT E'a\\''; DELETE FROM users; SELECT 'b'")).toBe(false)
+    expect(isReadOnlySql("SELECT 'x\\'' INTO OUTFILE '/tmp/p' -- '")).toBe(false)
+    expect(isReadOnlySql("SELECT $$'$$; DELETE FROM users; SELECT $$'$$")).toBe(false)
+    expect(isReadOnlySql('SELECT $tag$x$tag$')).toBe(false)
+    expect(isReadOnlySql("SELECT 'unterminated")).toBe(false)
+    expect(isReadOnlySql('SELECT 1 /* unterminated')).toBe(false)
+  })
 })

@@ -81,7 +81,7 @@ export function AIDashboardDialog({ open, onOpenChange, dashboardId }: AIDashboa
         if (!isReadOnlySql(wSpec.sql)) continue
         setStatus(`Adding widget ${i + 1} of ${spec.widgets.length}: ${wSpec.title}`)
         // Resolve real columns so the config points at columns that exist.
-        const run = await window.api.db.query(connection, wSpec.sql)
+        const run = await window.api.db.queryReadOnly(connection, wSpec.sql)
         const rows = (run.success && (run.data as { rows?: Record<string, unknown>[] })?.rows) || []
         const cols = rows[0] ? Object.keys(rows[0]) : []
         const input: CreateWidgetInput = {
