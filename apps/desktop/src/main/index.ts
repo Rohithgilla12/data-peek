@@ -34,6 +34,7 @@ import { initAuditService, AUDIT_SETTINGS_DEFAULTS, type AuditSettings } from '.
 import { registerAuditHandlers } from './ipc/audit-handlers'
 import { setForceQuit } from './app-state'
 import { windowManager } from './window-manager'
+import { installNavigationGuard } from './navigation-guard'
 import { initSchedulerService, stopAllSchedules } from './scheduler-service'
 import { initDashboardService } from './dashboard-service'
 import { cleanup as cleanupPgNotify } from './pg-notification-listener'
@@ -203,6 +204,10 @@ process.on('uncaughtException', (error) => {
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason)
 })
+
+// Lock windows to the renderer and reject IPC from any other frame. Runs before
+// any window or IPC handler exists so nothing is registered unguarded.
+installNavigationGuard()
 
 // Application initialization
 app.whenReady().then(async () => {

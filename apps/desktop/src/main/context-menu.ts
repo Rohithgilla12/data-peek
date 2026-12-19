@@ -1,4 +1,5 @@
 import { Menu, BrowserWindow } from 'electron'
+import { openExternalSafely } from './navigation-guard'
 
 export function setupContextMenu(window: BrowserWindow): void {
   window.webContents.on('context-menu', (_event, params) => {
@@ -30,9 +31,7 @@ export function setupContextMenu(window: BrowserWindow): void {
         {
           label: 'Open Link in Browser',
           click: (): void => {
-            import('electron').then(({ shell }) => {
-              shell.openExternal(params.linkURL)
-            })
+            openExternalSafely(params.linkURL)
           }
         },
         {

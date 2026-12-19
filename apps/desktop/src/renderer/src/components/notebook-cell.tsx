@@ -8,7 +8,7 @@ import {
   PinOffIcon,
   PlayIcon
 } from '@/components/icons'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -25,6 +25,16 @@ import type { NotebookCell as CellType, PinnedResult } from '@shared/index'
 import { useNotebookStore } from '@/stores/notebook-store'
 import { useConnectionStore } from '@/stores/connection-store'
 import { SQLEditor } from '@/components/sql-editor'
+
+// Notebooks are shared files, so their links are untrusted. Open them in the
+// system browser (via the window-open handler) and never navigate the app window.
+const markdownComponents: Components = {
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+      {children}
+    </a>
+  )
+}
 
 interface NotebookCellProps {
   cell: CellType
@@ -392,7 +402,9 @@ export const NotebookCell = memo(function NotebookCell({
             }}
           >
             {cell.content ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{cell.content}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                {cell.content}
+              </ReactMarkdown>
             ) : (
               'Click to edit markdown…'
             )}
