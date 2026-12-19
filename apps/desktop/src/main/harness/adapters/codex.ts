@@ -53,11 +53,7 @@ export function buildCodexArgs(input: HarnessInput): string[] {
   const args = ['exec']
   // A resumed session already carries the instructions, sandbox, and cwd —
   // `codex exec resume` rejects --sandbox/--cd, so only fresh runs set them.
-  if (input.resumeSessionId) {
-    args.push('resume', input.resumeSessionId, input.userPrompt)
-  } else {
-    args.push(composeCodexPrompt(input.systemPrompt, input.userPrompt))
-  }
+  if (input.resumeSessionId) args.push('resume', input.resumeSessionId)
   args.push('--json', '--skip-git-repo-check', '--ignore-user-config')
   if (!input.resumeSessionId) {
     args.push('--sandbox', 'read-only', '--cd', input.workDir)
@@ -75,6 +71,11 @@ export function buildCodexArgs(input: HarnessInput): string[] {
       'mcp_servers.datapeek.enabled_tools=["list_schemas","run_query","explain_query"]'
     )
   }
+  // The prompt goes last, after `--`, so text starting with `-` can't be read as a flag.
+  const prompt = input.resumeSessionId
+    ? input.userPrompt
+    : composeCodexPrompt(input.systemPrompt, input.userPrompt)
+  args.push('--', prompt)
   return args
 }
 

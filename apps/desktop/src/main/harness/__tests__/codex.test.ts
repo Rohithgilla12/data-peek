@@ -110,6 +110,19 @@ const SUCCESS_LINES = [
 ]
 
 describe('buildCodexArgs', () => {
+  it('puts the prompt last, after `--`, fresh and resumed', () => {
+    const prompt = '--config=evil'
+    for (const over of [{}, { resumeSessionId: 's1' }]) {
+      const args = buildCodexArgs(input({ userPrompt: prompt, ...over }))
+      expect(args[args.length - 2]).toBe('--')
+      expect(args[args.length - 1]).toContain(prompt)
+      expect(args.indexOf('--')).toBe(args.length - 2)
+    }
+    const resumed = buildCodexArgs(input({ userPrompt: prompt, resumeSessionId: 's1' }))
+    expect(resumed.slice(0, 3)).toEqual(['exec', 'resume', 's1'])
+    expect(resumed[resumed.length - 1]).toBe(prompt)
+  })
+
   it('runs exec with json output, read-only sandbox, and hermetic config', () => {
     const args = buildCodexArgs(input())
     expect(args[0]).toBe('exec')
@@ -122,7 +135,7 @@ describe('buildCodexArgs', () => {
 
   it('prepends the system prompt into the prompt body (no --append-system-prompt in codex)', () => {
     const args = buildCodexArgs(input())
-    const prompt = args[1]
+    const prompt = args[args.length - 1]
     expect(prompt).toBe(composeCodexPrompt('SYS', 'how many users?'))
     expect(prompt).toContain('## Instructions')
     expect(prompt).toContain('## Request')

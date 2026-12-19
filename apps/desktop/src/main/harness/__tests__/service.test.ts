@@ -310,14 +310,15 @@ describe('codex provider routing', () => {
     child.emit('close', 0)
     await p
     const args = spawnMock.mock.calls.at(-1)![1] as string[]
-    // args[1] is the composed prompt (no --resume in this call).
-    expect(args[1]).not.toMatch(/## Live database access/)
-    expect(args[1]).not.toContain('conn-1')
+    // The composed prompt is the last arg, after `--` (no --resume in this call).
+    const prompt = args[args.length - 1]
+    expect(prompt).not.toMatch(/## Live database access/)
+    expect(prompt).not.toContain('conn-1')
     // Non-agentic runs must instead tell the model it CANNOT see data, so it
     // returns runnable SQL (metric/query/chart) rather than invented values.
     // Regression: codex replied type "message" with a fabricated count.
-    expect(args[1]).toMatch(/## No live database access/)
-    expect(args[1]).toMatch(/NEVER state, estimate, or guess data values/i)
+    expect(prompt).toMatch(/## No live database access/)
+    expect(prompt).toMatch(/NEVER state, estimate, or guess data values/i)
   })
 
   it('does not append the no-live-access instruction to an agentic claude run', async () => {
@@ -375,7 +376,7 @@ describe('codex provider routing', () => {
     await p
     const args = spawnMock.mock.calls.at(-1)![1] as string[]
     expect(args.slice(0, 3)).toEqual(['exec', 'resume', 'th-1'])
-    expect(args[3]).toBe('and now?')
+    expect(args.slice(-2)).toEqual(['--', 'and now?'])
     expect(args).not.toContain('--sandbox')
     expect(args).not.toContain('--cd')
   })

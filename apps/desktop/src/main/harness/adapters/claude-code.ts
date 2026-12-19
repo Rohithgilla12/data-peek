@@ -46,7 +46,6 @@ export function buildClaudeMcpConfigJson(url: string, token: string): string {
 export function buildClaudeArgs(input: HarnessInput): string[] {
   const args = [
     '-p',
-    input.userPrompt,
     '--output-format',
     input.stream ? 'stream-json' : 'json',
     '--append-system-prompt',
@@ -73,6 +72,10 @@ export function buildClaudeArgs(input: HarnessInput): string[] {
       claudeAllowedTools().join(',')
     )
   }
+  // `-p` is a switch, not a flag with a value: the prompt is a positional. It goes
+  // last, after `--`, so a prompt like `--settings=…` can't be parsed as an option.
+  // This also stops variadic flags such as --allowedTools from swallowing it.
+  args.push('--', input.userPrompt)
   return args
 }
 

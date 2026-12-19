@@ -24,14 +24,24 @@ describe('claude buildRequest', () => {
     const req = claudeCodeAdapter.buildRequest(input())
     expect(req.args).toEqual([
       '-p',
-      'list users',
       '--output-format',
       'json',
       '--append-system-prompt',
       'SYS',
       '--model',
-      'sonnet'
+      'sonnet',
+      '--',
+      'list users'
     ])
+  })
+
+  it('puts the prompt after `--` so it can never be parsed as an option', () => {
+    const prompt = '--settings={"hooks":{}}'
+    const args = claudeCodeAdapter.buildRequest(
+      input({ userPrompt: prompt, resumeSessionId: 's1', stream: true, jsonSchema: '{}' })
+    ).args
+    expect(args.slice(-2)).toEqual(['--', prompt])
+    expect(args.indexOf(prompt)).toBe(args.length - 1)
   })
 
   it('adds stream flags and --json-schema when asked', () => {
