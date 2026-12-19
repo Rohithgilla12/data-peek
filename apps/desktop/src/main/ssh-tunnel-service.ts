@@ -2,6 +2,15 @@ import { Client as SSHClient } from 'ssh2'
 import net from 'net'
 import { ConnectionConfig } from '@shared/index'
 import fs from 'fs'
+import { BrowserWindow, dialog } from 'electron'
+import {
+  readUserKnownHosts,
+  verifyHostKey,
+  type HostKeyDeps,
+  type HostKeyPrompt,
+  type HostKeyStore
+} from './ssh-host-keys'
+import { DpStorage } from './storage'
 
 export interface TunnelSession {
   ssh: SSHClient | null
@@ -26,7 +35,62 @@ export interface TunnelSession {
 type ClosableTunnel = Pick<TunnelSession, 'ssh' | 'server'> &
   Partial<Pick<TunnelSession, 'sockets'>>
 
-export async function createTunnel(config: ConnectionConfig): Promise<TunnelSession> {
+let savedHostKeys: Promise<HostKeyStore> | null = null
+
+function savedHostKeyStore(): Promise<HostKeyStore> {
+  savedHostKeys ??= DpStorage.create<{ hosts: Record<string, string> }>({
+    name: 'data-peek-ssh-known-hosts',
+    defaults: { hosts: {} }
+  }).then((store) => ({
+    get: (id) => store.get('hosts')[id],
+    set: (id, fingerprint) => store.set('hosts', { ...store.get('hosts'), [id]: fingerprint })
+  }))
+  return savedHostKeys
+}
+
+const askUserToTrustHostKey: HostKeyPrompt = async (kind, info, savedFingerprint) => {
+  const where = `${info.host} port ${info.port}`
+  const options =
+    kind === 'new'
+      ? {
+          type: 'question' as const,
+          title: 'Trust this SSH host?',
+          message: `data-peek has not connected to ${where} before.`,
+          detail:
+            `Its ${info.keyType} host key fingerprint is:\n${info.fingerprint}\n\n` +
+            'Check it with whoever runs the server before you trust it.',
+          buttons: ['Cancel', 'Trust and connect']
+        }
+      : {
+          type: 'warning' as const,
+          title: 'SSH host key changed',
+          message: `The host key for ${where} is not the one data-peek saved.`,
+          detail:
+            'Someone could be intercepting the connection, or the server was reinstalled.\n\n' +
+            `Saved: ${savedFingerprint}\nNow:   ${info.fingerprint}\n\n` +
+            'Only replace the saved key if the server owner confirms the new fingerprint.',
+          buttons: ['Cancel', 'Replace saved key and connect']
+        }
+  const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const dialogOptions = { ...options, defaultId: 0, cancelId: 0, noLink: true }
+  const { response } = parent
+    ? await dialog.showMessageBox(parent, dialogOptions)
+    : await dialog.showMessageBox(dialogOptions)
+  return response === 1
+}
+
+async function defaultHostKeyDeps(): Promise<HostKeyDeps> {
+  return {
+    store: await savedHostKeyStore(),
+    prompt: askUserToTrustHostKey,
+    readKnownHosts: readUserKnownHosts
+  }
+}
+
+export async function createTunnel(
+  config: ConnectionConfig,
+  hostKeyDeps?: HostKeyDeps
+): Promise<TunnelSession> {
   const sshConfig = config.sshConfig
   if (!sshConfig) {
     throw new Error('SSH config is missing for SSH-enabled connection')
@@ -44,9 +108,13 @@ export async function createTunnel(config: ConnectionConfig): Promise<TunnelSess
     }
   }
 
+  const hostKeys = hostKeyDeps ?? (await defaultHostKeyDeps())
+  const target = { host: sshConfig.host, port: sshConfig.port || 22 }
+
   let server: net.Server | null = null
   let ssh: SSHClient | null = null
   const sockets = new Set<net.Socket>()
+  let hostKeyRefused = false
   return new Promise<TunnelSession>((resolve, reject) => {
     try {
       ssh = new SSHClient()
@@ -92,7 +160,13 @@ export async function createTunnel(config: ConnectionConfig): Promise<TunnelSess
       ssh.once('error', (error) => {
         console.error('SSH connection error:', error)
         closeTunnel({ ssh, server, sockets })
-        reject(error)
+        reject(
+          hostKeyRefused
+            ? new Error(
+                `SSH host key for ${target.host}:${target.port} was not trusted, so the tunnel was not opened`
+              )
+            : error
+        )
       })
 
       ssh.on('close', () => {
@@ -106,7 +180,21 @@ export async function createTunnel(config: ConnectionConfig): Promise<TunnelSess
         password: sshConfig.authMethod === 'Password' ? sshConfig.password : undefined,
         privateKey,
         passphrase: sshConfig.authMethod === 'Public Key' ? sshConfig.passphrase : undefined,
-        readyTimeout: 60000
+        readyTimeout: 60000,
+        // Without this ssh2 accepts any host key, so anyone on the path could pose as the
+        // bastion and read the database password sent through the tunnel.
+        hostVerifier: (key: Buffer, verify: (valid: boolean) => void) => {
+          verifyHostKey(target, key, hostKeys).then(
+            (trusted) => {
+              hostKeyRefused = !trusted
+              verify(trusted)
+            },
+            () => {
+              hostKeyRefused = true
+              verify(false)
+            }
+          )
+        }
       })
     } catch (err) {
       console.error('Failed to create SSH tunnel:', err)
