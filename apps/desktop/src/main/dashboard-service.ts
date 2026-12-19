@@ -18,11 +18,17 @@ import type {
 import { SCHEDULE_PRESETS } from '@shared/index'
 import { DpStorage, type PersistentStore } from './storage'
 import { getAdapter } from './db-adapter'
+import { assertSingleReadStatement } from './mcp/read-guard'
 import { createLogger } from './lib/logger'
 
 const log = createLogger('dashboard')
 
 const activeRefreshJobs = new Map<string, ScheduledTask>()
+
+// Widgets only display data, and their SQL can come from an imported file, so
+// every run is one read-only statement in a read-only transaction.
+export const WIDGET_TIMEOUT_MS = 60_000
+export const WIDGET_MAX_ROWS = 10_000
 
 let dashboardsStore: DpStorage<{ dashboards: Dashboard[] }>
 let connectionsStore: PersistentStore<{ connections: ConnectionConfig[] }>
@@ -417,17 +423,18 @@ export async function executeWidget(widget: Widget): Promise<WidgetRunResult> {
       return result
     }
 
-    const adapter = getAdapter(connection)
-    const queryResult = await adapter.queryMultiple(connection, sqlInfo.sql, {
+    const stmt = assertSingleReadStatement(sqlInfo.sql, connection.dbType || 'postgresql')
+    const queryResult = await getAdapter(connection).queryReadOnly(connection, stmt, {
+      timeoutMs: WIDGET_TIMEOUT_MS,
+      maxRows: WIDGET_MAX_ROWS,
       executionId: `widget-${widget.id}-${startTime}`
     })
-
-    const dataResult = queryResult.results.find((r) => r.isDataReturning) || queryResult.results[0]
+    const rows = queryResult.rows.slice(0, WIDGET_MAX_ROWS)
 
     result.success = true
-    result.data = dataResult?.rows || []
-    result.fields = dataResult?.fields
-    result.rowCount = dataResult?.rowCount || 0
+    result.data = rows
+    result.fields = queryResult.fields
+    result.rowCount = queryResult.rowCount ?? rows.length
     result.durationMs = Date.now() - startTime
 
     log.debug(`Widget "${widget.name}" executed in ${result.durationMs}ms`)

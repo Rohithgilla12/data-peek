@@ -494,7 +494,11 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
         tags: parsed.dashboard.tags || [],
         widgets: parsed.dashboard.widgets || [],
         layoutCols: parsed.dashboard.layoutCols || 12,
+        // An imported file must not start running SQL in the background on its own;
+        // the user turns the schedule back on after looking at the widgets.
         refreshSchedule: parsed.dashboard.refreshSchedule
+          ? { ...parsed.dashboard.refreshSchedule, enabled: false }
+          : undefined
       }
 
       return get().createDashboard(input)
