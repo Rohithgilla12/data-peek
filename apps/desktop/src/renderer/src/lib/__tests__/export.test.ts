@@ -44,6 +44,10 @@ describe('escapeCSVValue', () => {
     expect(escapeCSVValue('hello\nworld')).toBe('"hello\nworld"')
   })
 
+  it('should wrap string with a lone carriage return in quotes', () => {
+    expect(escapeCSVValue('line1\rline2')).toBe('"line1\rline2"')
+  })
+
   it('should escape double quotes and wrap in quotes', () => {
     expect(escapeCSVValue('say "hello"')).toBe('"say ""hello"""')
   })

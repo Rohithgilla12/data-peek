@@ -37,7 +37,12 @@ export function escapeCSVValue(value: unknown): string {
 
   const stringValue = cellText(value)
 
-  if (stringValue.includes(',') || stringValue.includes('\n') || stringValue.includes('"')) {
+  if (
+    stringValue.includes(',') ||
+    stringValue.includes('\n') ||
+    stringValue.includes('\r') ||
+    stringValue.includes('"')
+  ) {
     return `"${stringValue.replace(/"/g, '""')}"`
   }
 
