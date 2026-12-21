@@ -28,6 +28,8 @@ export interface PersistentStore<T extends StoreRecord> {
   clear(): void
   has<K extends keyof T>(key: K): boolean
   readonly path: string
+  /** Whether the store is encrypted at rest with an OS-protected key. */
+  readonly encrypted: boolean
   reset(): void
 }
 
@@ -115,6 +117,7 @@ function deleteStoreFile(storeName: string): void {
  *   store.set('myData', 'value')
  */
 export class DpStorage<T extends StoreRecord> implements PersistentStore<T> {
+  readonly encrypted = false
   private store: ElectronStore<T>
   private storeName: string
 
@@ -192,6 +195,7 @@ export class DpStorage<T extends StoreRecord> implements PersistentStore<T> {
  *   })
  */
 export class DpSecureStorage<T extends StoreRecord> implements PersistentStore<T> {
+  readonly encrypted = true
   private store: ElectronStore<T>
   private storeName: string
 

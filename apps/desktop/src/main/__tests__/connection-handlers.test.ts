@@ -43,9 +43,10 @@ vi.mock('../lib/logger', () => ({
 import { registerConnectionHandlers } from '../ipc/connection-handlers'
 import type { DpStorage } from '../storage'
 
-function makeStore(initial: ConnectionConfig[]) {
+function makeStore(initial: ConnectionConfig[], encrypted = true) {
   let state = initial
   return {
+    encrypted,
     get: vi.fn(() => state),
     set: vi.fn((_key: string, value: ConnectionConfig[]) => {
       state = value
@@ -197,6 +198,26 @@ describe('teardown dispatch by driver', () => {
     expect(closeMSSQLPool).not.toHaveBeenCalled()
     // The cache is still connection-scoped, so it must be invalidated regardless.
     expect(invalidateSchemaCache).toHaveBeenCalledWith(expect.objectContaining({ id: 'conn-1' }))
+  })
+})
+
+describe('connections:storage-status', () => {
+  // The renderer uses this to stop claiming credentials are "stored securely" when the
+  // main process fell back to the plaintext store (issue #409).
+  it('reports encrypted when the secure store opened', () => {
+    registerConnectionHandlers(makeStore([], true))
+
+    const result = handlers.get('connections:storage-status')!(null)
+
+    expect(result).toEqual({ success: true, data: { encrypted: true } })
+  })
+
+  it('reports unencrypted on the plaintext fallback store', () => {
+    registerConnectionHandlers(makeStore([], false))
+
+    const result = handlers.get('connections:storage-status')!(null)
+
+    expect(result).toEqual({ success: true, data: { encrypted: false } })
   })
 })
 
