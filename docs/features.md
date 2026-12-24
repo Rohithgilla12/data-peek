@@ -47,7 +47,7 @@ Needed for commercial use at a for-profit company of two or more people, or as a
 - No auto-renewal: buy again whenever you want newer versions
 - 3 device activations
 
-See [LICENSE.md](../LICENSE.md) for the full terms.
+See [COMMERCIAL-USE.md](../COMMERCIAL-USE.md) for the full terms.
 
 ---
 
