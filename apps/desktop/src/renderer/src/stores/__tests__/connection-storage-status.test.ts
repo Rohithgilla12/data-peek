@@ -37,10 +37,10 @@ describe('credential storage status', () => {
     expect(notices()).toHaveLength(0)
   })
 
-  it('shows a notice that stays open, once across launches', async () => {
+  it('shows a notice once across launches', async () => {
     await launch(false)
     expect(notices()).toMatchObject([
-      { type: 'warning', title: 'Credentials are stored unencrypted', duration: 0 }
+      { type: 'warning', title: 'Credentials are stored unencrypted', duration: 15_000 }
     ])
 
     await launch(false)

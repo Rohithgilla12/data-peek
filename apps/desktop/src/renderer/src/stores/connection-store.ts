@@ -152,7 +152,9 @@ async function loadCredentialStorageStatus(): Promise<void> {
       notify.warning(
         'Credentials are stored unencrypted',
         'Secure storage (OS keyring) is unavailable on this machine, so connection passwords are saved in plain text. Unlock or set up a keyring and restart data-peek to encrypt them.',
-        { duration: 0 }
+        // Long enough to read, but it can't stay: it covers controls in the corner of the window.
+        // The connection dialog keeps saying it for as long as it is true.
+        { duration: 15_000 }
       )
     }
   } catch (error) {

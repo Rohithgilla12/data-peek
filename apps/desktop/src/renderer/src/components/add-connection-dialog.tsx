@@ -497,7 +497,9 @@ export function AddConnectionDialog({
           </DialogTitle>
           <DialogDescription className="text-xs">
             {isEditMode
-              ? 'Update your database connection settings.'
+              ? credentialsEncrypted === false
+                ? 'Update your database connection settings. Secure storage is unavailable on this device, so your credentials are stored unencrypted.'
+                : 'Update your database connection settings.'
               : credentialsEncrypted === false
                 ? 'Add a new database connection. Secure storage is unavailable on this device, so your credentials will be stored unencrypted.'
                 : 'Add a new database connection. Your credentials are stored securely on your device.'}
