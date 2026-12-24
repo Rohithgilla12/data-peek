@@ -9,9 +9,10 @@ vi.mock('../window-manager', () => ({ windowManager: { broadcastToAll: vi.fn() }
 
 import { registerMcpHandlers, type McpSettings } from '../ipc/mcp-handlers'
 
-function makeStore(initial: McpSettings) {
+function makeStore(initial: McpSettings, encrypted = true) {
   let value = initial
   return {
+    encrypted,
     get: vi.fn(() => value),
     set: vi.fn((_k: string, v: McpSettings) => {
       value = v
@@ -46,6 +47,24 @@ describe('mcp handlers', () => {
     expect(res.success).toBe(true)
     expect(res.data.port).toBe(4722)
     expect(svc.start).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('reports tokenEncrypted=%s from the backing store', async (encrypted) => {
+    registerMcpHandlers(
+      makeStore({ enabled: false, port: 4722, token: 'tok' }, encrypted) as never,
+      makeService() as never
+    )
+    for (const [channel, args] of [
+      ['mcp:status', undefined],
+      ['mcp:setEnabled', { enabled: true }],
+      ['mcp:setPort', { port: 4800 }],
+      ['mcp:regenerateToken', undefined]
+    ] as const) {
+      expect(await invoke(channel, args)).toMatchObject({
+        success: true,
+        data: { tokenEncrypted: encrypted }
+      })
+    }
   })
 
   it('mcp:setEnabled true starts the server and persists', async () => {

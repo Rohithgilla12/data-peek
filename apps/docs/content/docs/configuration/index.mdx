@@ -46,6 +46,13 @@ data-peek stores data locally on your machine:
   Connection credentials (passwords) are encrypted with a device-specific key.
 </Callout>
 
+<Callout type="warning">
+  If your system has no secure storage available, for example a Linux session without an unlocked
+  keyring, connection credentials and the MCP access token are stored unencrypted. data-peek shows a
+  notice when this happens. To encrypt your saved connections, set up or unlock a keyring and restart
+  the app.
+</Callout>
+
 ## Privacy
 
 data-peek is privacy-first:

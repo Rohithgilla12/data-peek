@@ -70,7 +70,7 @@ export function registerConnectionHandlers(
   // Whether saved credentials are encrypted at rest. False when OS secure storage was
   // unavailable at startup (e.g. no unlocked keyring) and the plaintext fallback is in use.
   ipcMain.handle('connections:storage-status', () => {
-    return { success: true, data: { encrypted: store.encrypted === true } }
+    return { success: true, data: { encrypted: store.encrypted } }
   })
 
   // Add a new connection

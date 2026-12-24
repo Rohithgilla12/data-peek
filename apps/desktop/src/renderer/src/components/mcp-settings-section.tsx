@@ -99,6 +99,11 @@ export function McpSettingsSection() {
           <p className="font-sans text-xs text-muted-foreground">
             Bearer token for MCP client setup
           </p>
+          {!status.tokenEncrypted && (
+            <p className="font-sans text-xs text-warning">
+              Secure storage is unavailable on this device, so this token is stored unencrypted.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Input id="mcp-token" readOnly className="w-40 font-mono text-xs" value={status.token} />

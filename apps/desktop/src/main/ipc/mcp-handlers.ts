@@ -48,12 +48,17 @@ function ensureToken(store: McpStore): McpSettings {
   return settings
 }
 
-function toStatus(settings: McpSettings, service: McpService): McpServerStatus {
+function toStatus(
+  settings: McpSettings,
+  service: McpService,
+  tokenEncrypted: boolean
+): McpServerStatus {
   return {
     enabled: settings.enabled,
     running: service.running,
     port: settings.port,
     token: settings.token,
+    tokenEncrypted,
     url: `http://127.0.0.1:${settings.port}/mcp`
   }
 }
@@ -67,11 +72,11 @@ async function applyEnabled(
   if (enabled) {
     await service.start(settings.port, settings.token) // throws on port busy; enabled stays false
     store.set('mcpSettings', { ...settings, enabled: true })
-    return toStatus({ ...settings, enabled: true }, service)
+    return toStatus({ ...settings, enabled: true }, service, store.encrypted)
   }
   await service.stop()
   store.set('mcpSettings', { ...settings, enabled: false })
-  return toStatus({ ...settings, enabled: false }, service)
+  return toStatus({ ...settings, enabled: false }, service, store.encrypted)
 }
 
 export async function startMcpIfEnabled(store: McpStore, service: McpService): Promise<void> {
@@ -100,7 +105,7 @@ export function registerMcpHandlers(store: McpStore, service: McpServiceWithAppr
 
   ipcMain.handle(
     'mcp:status',
-    wrapHandler(async () => toStatus(ensureToken(store), service))
+    wrapHandler(async () => toStatus(ensureToken(store), service, store.encrypted))
   )
 
   ipcMain.handle(
@@ -132,7 +137,7 @@ export function registerMcpHandlers(store: McpStore, service: McpServiceWithAppr
         }
       }
       store.set('mcpSettings', updated)
-      return toStatus(updated, service)
+      return toStatus(updated, service, store.encrypted)
     })
   )
 
@@ -155,7 +160,7 @@ export function registerMcpHandlers(store: McpStore, service: McpServiceWithAppr
         }
       }
       store.set('mcpSettings', updated)
-      return toStatus(updated, service)
+      return toStatus(updated, service, store.encrypted)
     })
   )
 

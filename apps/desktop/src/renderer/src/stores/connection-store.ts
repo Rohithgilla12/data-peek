@@ -135,7 +135,11 @@ async function loadCredentialStorageStatus(): Promise<void> {
 
     const encrypted = result.data.encrypted
     useConnectionStore.setState({ credentialsEncrypted: encrypted })
-    if (encrypted) return
+    if (encrypted) {
+      // Re-arm the notice, so losing secure storage later is reported again
+      localStorage.removeItem(INSECURE_STORAGE_NOTICE_KEY)
+      return
+    }
 
     let alreadyShown = false
     try {

@@ -20,6 +20,8 @@ interface ElectronFixtures {
    * `test.use({ showWindow: true })`. E2E_HEADED=1 shows them for every spec.
    */
   showWindow: boolean
+  /** Extra Chromium/Electron switches for the launch, set per spec with `test.use`. */
+  launchArgs: string[]
   /** The Electron app instance — `electronApp.close()` is handled in fixture teardown. */
   electronApp: ElectronApplication
   /** The first BrowserWindow's renderer page. */
@@ -45,6 +47,7 @@ interface ElectronFixtures {
  */
 export const test = base.extend<ElectronFixtures>({
   showWindow: [process.env.E2E_HEADED === '1' || process.platform !== 'darwin', { option: true }],
+  launchArgs: [[], { option: true }],
 
   userDataDir: async ({}, use) => {
     const dir = mkdtempSync(join(tmpdir(), 'data-peek-e2e-'))
@@ -56,7 +59,7 @@ export const test = base.extend<ElectronFixtures>({
     }
   },
 
-  electronApp: async ({ userDataDir, showWindow }, use) => {
+  electronApp: async ({ userDataDir, showWindow, launchArgs }, use) => {
     if (!existsSync(MAIN_ENTRY)) {
       throw new Error(
         `Electron main bundle not found at ${MAIN_ENTRY}. Run \`pnpm build\` first ` +
@@ -65,7 +68,7 @@ export const test = base.extend<ElectronFixtures>({
     }
 
     const app = await _electron.launch({
-      args: [MAIN_ENTRY, `--user-data-dir=${userDataDir}`],
+      args: [MAIN_ENTRY, `--user-data-dir=${userDataDir}`, ...launchArgs],
       env: {
         ...process.env,
         // Mark the run so the app can branch on it if needed (e.g. skip auto-updater).
