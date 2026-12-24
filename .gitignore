@@ -29,6 +29,9 @@ Thumbs.db
 .next/
 .turbo/
 
+# Database dumps
+*.dump
+
 # Logs
 *.log
 npm-debug.log*
