@@ -1,0 +1,84 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Rohith Gilla",
+    "email": "gillarohith1@gmail.com",
+    "description": "I'm a developer in India. I created data-peek, an open source desktop SQL client, and I'm its only maintainer. I handle the code, releases, contributor reviews, docs, and support.",
+    "webpageUrl": {
+      "url": "https://www.datapeek.dev"
+    }
+  },
+  "projects": [
+    {
+      "guid": "data-peek",
+      "name": "data-peek",
+      "description": "data-peek is a fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta), on macOS, Windows, and Linux. It is local and private: credentials are encrypted with the OS keychain, and there is no telemetry, account, or cloud sync. It also reads query plans, finds missing and unused indexes, and lets AI agents query a database through a local MCP server where every write needs approval.\n\nThe first commit was in November 2025. By December 2026 the project had about 1,700 GitHub stars, 60,000 release downloads by GitHub's count, 69 tagged versions, and code from more than 30 outside contributors.\n\nThe source is MIT licensed. The pre-built app is free for personal use, students, educators, non-profits, and solo founders. Companies of two or more people, and freelancers and agencies billing clients, currently need a paid licence. I want to use funding to remove that and make the app free for everyone.",
+      "webpageUrl": {
+        "url": "https://www.datapeek.dev"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/Rohithgilla12/data-peek",
+        "wellKnown": "https://github.com/Rohithgilla12/data-peek/blob/main/.well-known/funding-manifest-urls"
+      },
+      "licenses": [
+        "spdx:MIT"
+      ],
+      "tags": [
+        "database",
+        "sql",
+        "developer-tools",
+        "desktop",
+        "postgresql",
+        "mysql",
+        "sqlite",
+        "privacy"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank",
+        "type": "bank",
+        "address": "",
+        "description": "Bank transfer in India. Please email me for the details."
+      },
+      {
+        "guid": "github-sponsors",
+        "type": "payment-provider",
+        "address": "https://github.com/sponsors/Rohithgilla12",
+        "description": "One-time or monthly sponsorship through GitHub Sponsors."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "free-for-everyone",
+        "status": "active",
+        "name": "Make data-peek free for everyone",
+        "description": "Helps replace the income from commercial licences, so I can make the pre-built app free for companies, freelancers, and agencies too. It would go towards my maintenance time (releases, security fixes, contributor reviews, and support) and running costs: code signing, builds for macOS, Windows, and Linux, hosting, and test databases for the supported engines.",
+        "amount": 10000,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": [
+          "bank",
+          "github-sponsors"
+        ]
+      },
+      {
+        "guid": "sponsor-any-amount",
+        "status": "active",
+        "name": "Sponsor data-peek",
+        "description": "Any amount, once or monthly, towards maintenance and running costs.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "other",
+        "channels": [
+          "github-sponsors"
+        ]
+      }
+    ]
+  }
+}
