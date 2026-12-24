@@ -13,7 +13,7 @@
   <a href="https://github.com/Rohithgilla12/data-peek/releases/latest"><img src="https://img.shields.io/github/v/release/Rohithgilla12/data-peek?style=flat-square&label=release" alt="Latest release" /></a>
   <a href="https://github.com/Rohithgilla12/data-peek/releases"><img src="https://img.shields.io/github/downloads/Rohithgilla12/data-peek/total?style=flat-square" alt="Downloads" /></a>
   <a href="https://www.npmjs.com/package/@data-peek/cli"><img src="https://img.shields.io/npm/v/@data-peek/cli?style=flat-square&label=cli" alt="npm @data-peek/cli" /></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/source-MIT-blue?style=flat-square" alt="MIT licensed source" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/source-MIT-blue?style=flat-square" alt="MIT licensed source" /></a>
 </p>
 
 <p align="center">
@@ -165,7 +165,7 @@ The [docs](https://docs.datapeek.dev/docs) cover every feature in depth.
 
 ## Pricing
 
-The source is MIT licensed. The pre-built app is **free for personal use**: side projects, learning, open source, students, educators, non-profits, and solo founders, with every feature included. Using it at a for-profit company of two or more people, or as a freelancer or agency billing clients, needs a [Pro licence](https://www.datapeek.dev/pricing). Details are in [LICENSE.md](LICENSE.md). To see which devices use your licence, or free a slot after reinstalling your OS, enter your key at [datapeek.dev/dashboard](https://www.datapeek.dev/dashboard).
+The source is MIT licensed. The pre-built app is **free for personal use**: side projects, learning, open source, students, educators, non-profits, and solo founders, with every feature included. Using it at a for-profit company of two or more people, or as a freelancer or agency billing clients, needs a [Pro licence](https://www.datapeek.dev/pricing). Details are in [COMMERCIAL-USE.md](COMMERCIAL-USE.md), and the source licence is in [LICENSE](LICENSE). To see which devices use your licence, or free a slot after reinstalling your OS, enter your key at [datapeek.dev/dashboard](https://www.datapeek.dev/dashboard).
 
 data-peek is a single-maintainer project, and two commitments in [SUSTAINABILITY.md](SUSTAINABILITY.md) say so up front:
 
