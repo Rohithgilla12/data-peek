@@ -3018,6 +3018,8 @@ export interface McpServerStatus {
   running: boolean;
   port: number;
   token: string;
+  /** Whether the token is encrypted at rest (false on the plaintext fallback) */
+  tokenEncrypted: boolean;
   url: string;
   error?: string;
 }

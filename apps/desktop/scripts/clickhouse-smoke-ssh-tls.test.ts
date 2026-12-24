@@ -6,6 +6,26 @@ vi.mock('../src/main/lib/logger', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 }))
 
+// The tunnel's host key check asks the user through Electron and saves the answer. There
+// is no app here, so trust the test bastion and keep its key in memory.
+vi.mock('electron', () => ({
+  BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] },
+  dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) }
+}))
+vi.mock('../src/main/storage', () => ({
+  DpStorage: {
+    create: async ({ defaults }: { defaults: Record<string, unknown> }) => {
+      const values = { ...defaults }
+      return {
+        get: (key: string) => values[key],
+        set: (key: string, value: unknown) => {
+          values[key] = value
+        }
+      }
+    }
+  }
+}))
+
 const { withClickHouseClient, closeAllClickHousePools } =
   await import('../src/main/adapters/clickhouse-pool-manager')
 

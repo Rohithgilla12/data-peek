@@ -210,6 +210,8 @@ interface DataPeekApi {
     add: (connection: ConnectionConfig) => Promise<IpcResponse<ConnectionConfig>>
     update: (connection: ConnectionConfig) => Promise<IpcResponse<ConnectionConfig>>
     delete: (id: string) => Promise<IpcResponse<void>>
+    /** Whether saved credentials are encrypted at rest (false on the plaintext fallback) */
+    storageStatus: () => Promise<IpcResponse<{ encrypted: boolean }>>
     // Listen for connection changes from other windows
     onConnectionsUpdated: (callback: () => void) => () => void
   }

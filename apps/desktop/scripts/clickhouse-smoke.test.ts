@@ -384,13 +384,12 @@ describe('mcp read guard', () => {
     ).rejects.toThrow(/READONLY/)
   })
 
-  it('rejects the url() table function with READONLY through runReadOnlyQuery', async () => {
-    await expect(
-      runReadOnlyQuery(
-        config,
-        `SELECT * FROM url('http://127.0.0.1:1/${GATED_TAG}', 'CSV', 'a String')`
-      )
-    ).rejects.toThrow(/READONLY/)
+  it('rejects the url() table function in the keyword guard and on the server', async () => {
+    const sql = `SELECT * FROM url('http://127.0.0.1:1/${GATED_TAG}', 'CSV', 'a String')`
+    await expect(runReadOnlyQuery(config, sql)).rejects.toThrow(/This tool is read-only/)
+    await expect(adapter.queryReadOnly(config, sql, { timeoutMs: 5000 })).rejects.toThrow(
+      /READONLY/
+    )
   })
 
   it('returns capped rows for a plain SELECT', async () => {

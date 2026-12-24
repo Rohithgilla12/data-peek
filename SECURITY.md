@@ -22,6 +22,8 @@ version, update first and re-test.
   collected locally for the performance panel and never leave your machine.
 - Credentials are encrypted with a key protected by the OS keychain (Electron
   `safeStorage`) on platforms that provide one; on systems without OS-backed
-  secure storage the app degrades to plaintext storage with a logged warning.
+  secure storage the app degrades to plaintext storage. It logs a warning, shows
+  a notice in the app, and says so in the Add Connection dialog and next to the
+  MCP access token in Settings.
 - The optional local MCP server binds to 127.0.0.1 only and requires a bearer
   token; write statements additionally require in-app approval.

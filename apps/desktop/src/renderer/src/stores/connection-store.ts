@@ -63,6 +63,8 @@ interface ConnectionState {
   connections: ConnectionWithStatus[]
   activeConnectionId: string | null
   isInitialized: boolean
+  /** Whether saved credentials are encrypted at rest; null until the main process answers */
+  credentialsEncrypted: boolean | null
 
   // Schema for active connection
   schemas: Schema[]
@@ -118,11 +120,54 @@ const toConnectionWithStatus = (config: ConnectionConfig): ConnectionWithStatus 
 // Bumped on every schema fetch so a slow sequences response from an older fetch is ignored.
 let sequenceRequestId = 0
 
+const INSECURE_STORAGE_NOTICE_KEY = 'data-peek:insecure-credential-storage-notice-shown'
+
+/**
+ * Ask the main process whether connection credentials are encrypted at rest. When OS
+ * secure storage is unavailable (e.g. a Linux session without an unlocked keyring) the
+ * main process falls back to a plaintext store; surface that once in-app, since users
+ * who launch from a desktop launcher never see the terminal log.
+ */
+async function loadCredentialStorageStatus(): Promise<void> {
+  try {
+    const result = await window.api.connections.storageStatus()
+    if (!result.success || !result.data) return
+
+    const encrypted = result.data.encrypted
+    useConnectionStore.setState({ credentialsEncrypted: encrypted })
+    if (encrypted) {
+      // Re-arm the notice, so losing secure storage later is reported again
+      localStorage.removeItem(INSECURE_STORAGE_NOTICE_KEY)
+      return
+    }
+
+    let alreadyShown = false
+    try {
+      alreadyShown = localStorage.getItem(INSECURE_STORAGE_NOTICE_KEY) === '1'
+      localStorage.setItem(INSECURE_STORAGE_NOTICE_KEY, '1')
+    } catch {
+      // localStorage unavailable — show the notice rather than silently skipping it
+    }
+    if (!alreadyShown) {
+      notify.warning(
+        'Credentials are stored unencrypted',
+        'Secure storage (OS keyring) is unavailable on this machine, so connection passwords are saved in plain text. Unlock or set up a keyring and restart data-peek to encrypt them.',
+        // Long enough to read, but it can't stay: it covers controls in the corner of the window.
+        // The connection dialog keeps saying it for as long as it is true.
+        { duration: 15_000 }
+      )
+    }
+  } catch (error) {
+    console.error('Failed to check credential storage status:', error)
+  }
+}
+
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
   // Initial state
   connections: [],
   activeConnectionId: null,
   isInitialized: false,
+  credentialsEncrypted: null,
   schemas: [],
   customTypes: [],
   sequences: [],
@@ -135,6 +180,8 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   // Actions
   initializeConnections: async () => {
     if (get().isInitialized) return
+
+    void loadCredentialStorageStatus()
 
     try {
       const result = await window.api.connections.list()

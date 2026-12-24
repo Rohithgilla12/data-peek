@@ -117,6 +117,8 @@ const api = {
       ipcRenderer.invoke('connections:update', connection),
     delete: (id: string): Promise<IpcResponse<void>> =>
       ipcRenderer.invoke('connections:delete', id),
+    storageStatus: (): Promise<IpcResponse<{ encrypted: boolean }>> =>
+      ipcRenderer.invoke('connections:storage-status'),
     // Listen for connection changes from other windows
     onConnectionsUpdated: (callback: () => void): (() => void) => {
       const handler = (): void => callback()
