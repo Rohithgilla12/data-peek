@@ -279,6 +279,13 @@ export function VbiVisualExplorer({
     isLegacyChartType,
     initialDsl
   })
+  initialConfigRef.current = {
+    initialXKey,
+    initialYKeys,
+    initialChartType,
+    isLegacyChartType,
+    initialDsl
+  }
 
   const [active, setActive] = React.useState<ActiveBuilderState | null>(null)
 

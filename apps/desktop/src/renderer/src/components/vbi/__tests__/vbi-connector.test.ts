@@ -202,6 +202,17 @@ describe('vbi-connector', () => {
     expect(mapSqlTypeToVbiDataType('DateTime64(3)')).toBe('datetime')
     expect(mapSqlTypeToVbiDataType('Date32')).toBe('date')
     expect(mapSqlTypeToVbiDataType('Array(Int64)')).toBe('string')
+
+    // Partial column hints still discover remaining row keys
+    const partialSchema = inferVbiSchema(
+      [{ id: '00123', revenue: '42.50', extra_metric: 10 }],
+      [{ name: 'revenue', dataType: 'numeric' }]
+    )
+    expect(partialSchema).toEqual([
+      { name: 'revenue', type: 'number' },
+      { name: 'id', type: 'string' },
+      { name: 'extra_metric', type: 'number' }
+    ])
   })
 
   it('normalizes bigint, money strings, Date, boolean, and JSON values cleanly for VQuery', () => {
@@ -548,6 +559,38 @@ describe('vbi-connector', () => {
       })
 
       expect(result.dataset).toEqual([{ region: 'NA', total_rev: 301 }])
+    })
+
+    it('falls back to hybrid schema discovery in auto mode when MySQL LIMIT 1 probe fails', async () => {
+      const executeQuery = vi.fn(async (_conn: ConnectionConfig, sql: string) => {
+        if (sql.includes('LIMIT 1')) {
+          return { success: false, error: 'Duplicate column name in derived table' }
+        }
+        return {
+          success: true,
+          data: {
+            rows: [{ region: 'EU', revenue: '75.50' }],
+            fields: [
+              { name: 'region', dataType: 'varchar' },
+              { name: 'revenue', dataType: 'decimal' }
+            ]
+          }
+        }
+      })
+
+      const handle = createDataPeekLiveConnector({
+        connection: MYSQL_CONNECTION,
+        baseSql: 'SELECT region, revenue FROM sales',
+        executeQuery
+      })
+      handles.push(handle)
+
+      const connector = await VBI.connectors.get(handle.connectorId)
+      const schema = await connector.discoverSchema()
+      expect(schema).toEqual([
+        { name: 'region', type: 'string' },
+        { name: 'revenue', type: 'number' }
+      ])
     })
 
     it('runs hybrid PostgreSQL execution using native QueryField metadata, caches base fetch, and supports invalidate()', async () => {

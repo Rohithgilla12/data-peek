@@ -27,6 +27,7 @@ import {
   resolveExplorerInitialDsl
 } from '../vbi-visual-explorer'
 import { validateInlineVbiDsl } from '../vbi-inline-chart'
+import { buildSavedVbiConfig } from '../../dashboard/widget-chart'
 
 const COLUMN_VSEED: VSeed = {
   chartType: 'column',
@@ -366,5 +367,22 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
 
     const validResult = validateInlineVbiDsl(savedFilteredPivotDsl, 'conn-1')
     expect(validResult.ok).toBe(true)
+
+    // buildSavedVbiConfig strips ephemeral connectorId, keeps chartType, and round-trips cleanly
+    const savedWidgetVbi = buildSavedVbiConfig({
+      ...savedFilteredPivotDsl,
+      connectorId: 'data-peek-vbi-ephemeral-123'
+    })
+    expect(savedWidgetVbi.chartType).toBe('pivotTable')
+    expect(savedWidgetVbi.dsl).not.toHaveProperty('connectorId')
+    expect(validateInlineVbiDsl(savedWidgetVbi.dsl!, 'conn-reloaded').ok).toBe(true)
+    const reloaded = resolveExplorerInitialDsl(
+      savedWidgetVbi.dsl,
+      'conn-reloaded',
+      ordersSchema,
+      fallbackDsl
+    )
+    expect(reloaded.chartType).toBe('pivotTable')
+    expect(reloaded.whereFilter).toEqual(savedFilteredPivotDsl.whereFilter)
   })
 })

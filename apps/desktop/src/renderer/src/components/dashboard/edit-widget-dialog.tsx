@@ -1,5 +1,12 @@
 import { useState, useEffect } from 'react'
-import { CheckIcon, DatabaseIcon, FileTextIcon, PlayIcon, SpinnerIcon } from '@/components/icons'
+import {
+  CheckIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  PlayIcon,
+  SpinnerIcon,
+  UndoIcon
+} from '@/components/icons'
 
 import {
   Button,
@@ -64,6 +71,7 @@ export function EditWidgetDialog({
   const [chartType, setChartType] = useState<ChartWidgetType>('bar')
   const [xKey, setXKey] = useState('')
   const [yKeys, setYKeys] = useState('')
+  const [keepCustomVisual, setKeepCustomVisual] = useState(false)
 
   // KPI config
   const [kpiFormat, setKpiFormat] = useState<KPIFormat>('number')
@@ -105,7 +113,9 @@ export function EditWidgetDialog({
         setChartType(chartConfig.chartType)
         setXKey(chartConfig.xKey)
         setYKeys(chartConfig.yKeys.join(', '))
+        setKeepCustomVisual(!!chartConfig.vbi)
       } else if (widget.config.widgetType === 'kpi') {
+        setKeepCustomVisual(false)
         const kpiConfig = widget.config as KPIWidgetConfig
         setKpiFormat(kpiConfig.format)
         setKpiLabel(kpiConfig.label)
@@ -113,6 +123,7 @@ export function EditWidgetDialog({
         setPrefix(kpiConfig.prefix || '')
         setSuffix(kpiConfig.suffix || '')
       } else if (widget.config.widgetType === 'table') {
+        setKeepCustomVisual(false)
         const tableConfig = widget.config as TableWidgetConfig
         setMaxRows(tableConfig.maxRows)
       }
@@ -198,7 +209,7 @@ export function EditWidgetDialog({
           ...(existingChartConfig?.description
             ? { description: existingChartConfig.description }
             : {}),
-          ...(existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
+          ...(keepCustomVisual && existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
         }
       } else if (widgetType === 'kpi') {
         config = {
@@ -407,6 +418,25 @@ export function EditWidgetDialog({
           {widgetType === 'chart' && (
             <div className="space-y-4 border-t pt-4">
               <h4 className="font-medium">Chart Configuration</h4>
+              {keepCustomVisual &&
+                widget.config.widgetType === 'chart' &&
+                (widget.config as ChartWidgetConfig).vbi && (
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                    <span className="font-sans text-muted-foreground">
+                      This widget uses a saved custom chart/pivot view from Visual Explorer.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 shrink-0 gap-1.5 text-xs"
+                      onClick={() => setKeepCustomVisual(false)}
+                    >
+                      <UndoIcon className="size-3.5" />
+                      Reset to Standard
+                    </Button>
+                  </div>
+                )}
               <div className="space-y-2">
                 <Label>Chart Type</Label>
                 <div className="grid grid-cols-4 gap-2">

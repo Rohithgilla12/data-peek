@@ -1,8 +1,10 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIcon,
   DownloadIcon,
   ErrorIcon,
   HideResultsIcon,
+  LayoutGridIcon,
   ShowResultsIcon,
   PlayIcon,
   ShareIcon,
@@ -18,10 +20,19 @@ import {
   TooltipProvider,
   TooltipTrigger,
   Badge,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@data-peek/ui'
+
+const LazyVbiVisualExplorer = lazy(() =>
+  import('@/components/vbi/vbi-visual-explorer').then((m) => ({ default: m.VbiVisualExplorer }))
+)
 
 import { DataTable, type DataTableFilter, type DataTableSort } from '@/components/data-table'
 import { EditableDataTable } from '@/components/editable-data-table'
@@ -183,6 +194,7 @@ export function QueryResults({
   const pageSize = executable?.pageSize ?? 50
   const tableName = tab.type === 'table-preview' ? tab.tableName : undefined
   const hasResults = !!tabResult || !!tabMultiResult
+  const [isVisualizeOpen, setIsVisualizeOpen] = useState(false)
   const timeMachineEnabled = useSettingsStore((s) => s.timeMachineEnabled)
   // Boolean selector so the whole results pane doesn't re-render on every
   // Time Machine loading flip — only the view transition matters here.
@@ -190,6 +202,27 @@ export function QueryResults({
     const st = s.states[tabId]
     return !!st?.snapshot && st.selectedRunId !== null
   })
+
+  useEffect(() => {
+    setIsVisualizeOpen(false)
+  }, [tabId, hasResults])
+
+  const allResultRows = hasResults ? getAllRows() : []
+  const canVisualize =
+    hasResults && allResultRows.length > 0 && activeStatementResult?.isDataReturning !== false
+
+  const activeStatementFields = activeStatementResult?.fields
+  const legacyResultColumns = tabResult?.columns
+  const visualizeColumns = useMemo(() => {
+    if (activeStatementFields && activeStatementFields.length > 0) {
+      return activeStatementFields
+    }
+    return legacyResultColumns
+  }, [activeStatementFields, legacyResultColumns])
+
+  const visualizeTitle = tableName
+    ? `${tableName} — Visual Explorer`
+    : `${tab.title} — Visual Explorer`
 
   const runExport = (format: ExportFormat, destination: ExportDestination) => {
     const data = getCurrentExportData()
@@ -497,6 +530,29 @@ export function QueryResults({
                     </TooltipProvider>
                   )}
                   <MaskingToolbar tabId={tabId} />
+                  {canVisualize && (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5 h-7"
+                            onClick={() => setIsVisualizeOpen(true)}
+                            data-testid="query-results-visualize"
+                          >
+                            <LayoutGridIcon className="size-3.5" />
+                            Visualize
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          <p className="text-xs">
+                            Explore results with interactive charts &amp; pivot table
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -555,6 +611,35 @@ export function QueryResults({
                   onToggleSeverity={toggleSeverityFilter}
                 />
               )}
+
+              <Dialog open={isVisualizeOpen} onOpenChange={setIsVisualizeOpen}>
+                <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
+                  <DialogHeader>
+                    <DialogTitle className="text-base">{visualizeTitle}</DialogTitle>
+                    <DialogDescription className="font-sans text-xs">
+                      Explore query results across interactive charts, pivot tables, filters, and
+                      field mappings.
+                    </DialogDescription>
+                  </DialogHeader>
+                  {isVisualizeOpen && canVisualize && (
+                    <Suspense
+                      fallback={
+                        <div className="flex h-[560px] items-center justify-center gap-2 text-xs text-muted-foreground">
+                          <SpinnerIcon className="size-4 animate-spin text-primary" />
+                          <span>Loading visual builder...</span>
+                        </div>
+                      }
+                    >
+                      <LazyVbiVisualExplorer
+                        rows={allResultRows}
+                        columns={visualizeColumns}
+                        title={tableName ?? tab.title}
+                        height={620}
+                      />
+                    </Suspense>
+                  )}
+                </DialogContent>
+              </Dialog>
             </>
           ) : (
             <div className="flex-1 flex items-center justify-center">

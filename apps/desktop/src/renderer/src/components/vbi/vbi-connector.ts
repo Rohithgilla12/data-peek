@@ -303,13 +303,12 @@ export function inferVbiSchema(
         columnOrder.push(col.name)
       }
     }
-  } else {
-    for (const row of rows) {
-      for (const key of Object.keys(row)) {
-        if (!hintMap.has(key)) {
-          hintMap.set(key, undefined)
-          columnOrder.push(key)
-        }
+  }
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!hintMap.has(key)) {
+        hintMap.set(key, undefined)
+        columnOrder.push(key)
       }
     }
   }
@@ -753,10 +752,19 @@ export function createDataPeekLiveConnector(
         connection.dbType === 'mssql'
           ? `SELECT TOP 1 * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS}`
           : `SELECT * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS} LIMIT 1`
-      const result = await runLiveSql(probeSql)
-      const hints = result.fields?.length ? queryFieldsToColumnHints(result.fields) : options.fields
-      cachedSchema = inferVbiSchema(result.rows ?? [], hints)
-      return cachedSchema
+      try {
+        const result = await runLiveSql(probeSql)
+        const hints = result.fields?.length
+          ? queryFieldsToColumnHints(result.fields)
+          : options.fields
+        cachedSchema = inferVbiSchema(result.rows ?? [], hints)
+        return cachedSchema
+      } catch (err) {
+        if (strategy === 'sql') {
+          throw err
+        }
+        // In 'auto' mode, fall back cleanly to hybrid base-query fetch
+      }
     }
 
     const { schema } = await ensureHybridDataset()

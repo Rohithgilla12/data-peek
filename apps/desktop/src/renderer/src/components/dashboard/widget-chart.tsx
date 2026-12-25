@@ -23,11 +23,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   type ChartConfig
 } from '@data-peek/ui'
-import { LayoutGridIcon, SpinnerIcon } from '@/components/icons'
+import { LayoutGridIcon, SaveIcon, SpinnerIcon, UndoIcon } from '@/components/icons'
 import type { ChartWidgetConfig, QueryField } from '@shared/index'
 import { lazy, Suspense, useMemo, useCallback, useState } from 'react'
 import { seriesColors } from '@/lib/chart-palette'
@@ -44,6 +45,18 @@ interface WidgetChartProps {
   config: ChartWidgetConfig
   data: Record<string, unknown>[]
   fields?: QueryField[]
+  onSaveVbi?: (vbi: ChartWidgetConfig['vbi']) => Promise<void>
+}
+
+export function buildSavedVbiConfig(
+  dsl: Record<string, unknown>
+): NonNullable<ChartWidgetConfig['vbi']> {
+  const { connectorId: _ephemeralConnectorId, ...persistedDsl } = dsl
+  const chartType = typeof dsl.chartType === 'string' ? dsl.chartType : undefined
+  return {
+    ...(chartType ? { chartType } : {}),
+    dsl: persistedDsl
+  }
 }
 
 /**
@@ -95,7 +108,7 @@ function formatValue(value: unknown, type: 'number' | 'date' | 'string'): string
  * @param props.data - Array of data records used as the chart dataset; each record must contain the configured xKey and yKeys.
  * @returns A JSX element containing the rendered chart configured according to `config` and populated with `data`.
  */
-export function WidgetChart({ config, data, fields }: WidgetChartProps) {
+export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProps) {
   const {
     chartType,
     xKey,
@@ -107,6 +120,53 @@ export function WidgetChart({ config, data, fields }: WidgetChartProps) {
     vbi
   } = config
   const [isExplorerOpen, setIsExplorerOpen] = useState(false)
+  const [draftDsl, setDraftDsl] = useState<Record<string, unknown> | null>(null)
+  const [isSavingVbi, setIsSavingVbi] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const handleExplorerOpenChange = useCallback((open: boolean) => {
+    setIsExplorerOpen(open)
+    if (!open) {
+      setDraftDsl(null)
+      setSaveError(null)
+    }
+  }, [])
+
+  const handleDraftDslChange = useCallback((dsl: unknown) => {
+    if (dsl && typeof dsl === 'object') {
+      setDraftDsl({ ...(dsl as Record<string, unknown>) })
+    }
+  }, [])
+
+  const handleSaveToWidget = useCallback(async () => {
+    if (!onSaveVbi || !draftDsl) return
+    setIsSavingVbi(true)
+    setSaveError(null)
+    try {
+      await onSaveVbi(buildSavedVbiConfig(draftDsl))
+      setIsExplorerOpen(false)
+      setDraftDsl(null)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save widget visualization')
+    } finally {
+      setIsSavingVbi(false)
+    }
+  }, [onSaveVbi, draftDsl])
+
+  const handleResetToStandard = useCallback(async () => {
+    if (!onSaveVbi) return
+    setIsSavingVbi(true)
+    setSaveError(null)
+    try {
+      await onSaveVbi(undefined)
+      setIsExplorerOpen(false)
+      setDraftDsl(null)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to reset widget chart')
+    } finally {
+      setIsSavingVbi(false)
+    }
+  }, [onSaveVbi])
   const colors = useMemo(
     () => seriesColors(Math.max(yKeys.length, data.length), suppliedColors),
     [yKeys.length, data.length, suppliedColors]
@@ -412,7 +472,7 @@ export function WidgetChart({ config, data, fields }: WidgetChartProps) {
         </ChartContainer>
       )}
 
-      <Dialog open={isExplorerOpen} onOpenChange={setIsExplorerOpen}>
+      <Dialog open={isExplorerOpen} onOpenChange={handleExplorerOpenChange}>
         <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
           <DialogHeader>
             <DialogTitle className="text-base">{title || 'Visual Explorer'}</DialogTitle>
@@ -439,9 +499,66 @@ export function WidgetChart({ config, data, fields }: WidgetChartProps) {
                 isLegacyChartType={!vbi?.chartType}
                 initialDsl={vbi?.dsl}
                 title={title}
-                height={620}
+                height={580}
+                onDslChange={onSaveVbi ? handleDraftDslChange : undefined}
               />
             </Suspense>
+          )}
+          {saveError && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+              <span className="font-sans">{saveError}</span>
+            </div>
+          )}
+          {onSaveVbi && (
+            <DialogFooter className="flex items-center gap-2 sm:justify-between">
+              <div>
+                {vbi && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
+                    disabled={isSavingVbi}
+                    onClick={handleResetToStandard}
+                    data-testid="widget-chart-vbi-reset"
+                  >
+                    <UndoIcon className="size-3.5" />
+                    Reset to Standard Chart
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSavingVbi}
+                  onClick={() => handleExplorerOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={!draftDsl || isSavingVbi}
+                  onClick={handleSaveToWidget}
+                  data-testid="widget-chart-vbi-save"
+                >
+                  {isSavingVbi ? (
+                    <>
+                      <SpinnerIcon className="size-3.5 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <SaveIcon className="size-3.5" />
+                      Save to Widget
+                    </>
+                  )}
+                </Button>
+              </div>
+            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>
