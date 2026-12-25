@@ -1,29 +1,98 @@
 import { VBI, type VBIConnector } from '@visactor/vbi'
 import {
   VQuery,
+  convertDSLToMysql,
   type DataType,
   type DatasetColumn,
   type RawDatasetSource,
   type TidyDatum,
   type VQueryDSL
 } from '@visactor/vquery'
+import {
+  isReadOnlySql,
+  resolvePostgresType,
+  type ConnectionConfig,
+  type DatabaseType,
+  type IpcResponse,
+  type QueryField
+} from '@shared/index'
 
 type QueryValue = string | number
 
+/**
+ * Column metadata accepted by VBI connectors. Compatible with both Data-Peek's native
+ * `QueryField` (`{ name, dataType, dataTypeID }`) and lightweight `{ name, type }` tuples
+ * such as `AskResult.columns`.
+ */
 export interface VbiColumnHint {
   name: string
   type?: string
+  dataType?: string
+  dataTypeID?: number
 }
 
 export interface VbiResultRowsConnectorOptions {
   connectorId?: string
-  columns?: VbiColumnHint[]
+  columns?: readonly VbiColumnHint[]
 }
 
 export interface VbiResultRowsConnectorHandle {
   connectorId: string
   getSchema: () => DatasetColumn[]
-  updateRows: (rows: Record<string, unknown>[], columns?: VbiColumnHint[]) => void
+  updateRows: (rows: Record<string, unknown>[], columns?: readonly VbiColumnHint[]) => void
+  dispose: () => Promise<void>
+}
+
+export interface DataPeekQueryExecutorResult {
+  rows: Record<string, unknown>[]
+  fields?: QueryField[]
+  rowCount?: number
+  durationMs?: number
+}
+
+export type DataPeekQueryExecutor = (
+  connection: ConnectionConfig,
+  sql: string,
+  executionId?: string
+) => Promise<IpcResponse<DataPeekQueryExecutorResult>>
+
+export type DataPeekQueryCanceller = (
+  executionId: string
+) => Promise<IpcResponse<{ cancelled: boolean }>>
+
+export interface VbiDataPeekLiveConnectorOptions {
+  /** Data-Peek connection configuration (reuses shared `ConnectionConfig` & `dbType`). */
+  connection: ConnectionConfig
+  /** Read-only base SQL query that defines the dataset to explore. */
+  baseSql: string
+  /** Optional explicit connector ID. */
+  connectorId?: string
+  /** Optional pre-discovered SQL field metadata (e.g. from `WidgetRunResult.fields`). */
+  fields?: readonly VbiColumnHint[]
+  /**
+   * Execution strategy:
+   * - `'auto'` (default): uses live SQL CTE pushdown via `@visactor/vquery` when the dialect is
+   *   natively supported (`mysql`) with automatic fallback to cached Data-Peek base query +
+   *   in-memory VQuery evaluation for other dialects or unsupported functions.
+   * - `'sql'`: forces live SQL CTE pushdown (throws if dialect is unsupported or DB query fails).
+   * - `'hybrid'`: executes `baseSql` once via Data-Peek's native query API (capturing authoritative
+   *   `QueryField[]` metadata) and evaluates VBI queries interactively in memory until `invalidate()`.
+   */
+  strategy?: 'auto' | 'sql' | 'hybrid'
+  /** Require `baseSql` to pass Data-Peek's `isReadOnlySql` guard (defaults to `true`). */
+  readOnly?: boolean
+  /** Custom query executor (defaults to `window.api.db.queryReadOnly` when `readOnly` is true). */
+  executeQuery?: DataPeekQueryExecutor
+  /** Custom query cancellation handler (defaults to `window.api.db.cancelQuery`). */
+  cancelQuery?: DataPeekQueryCanceller
+}
+
+export interface VbiDataPeekLiveConnectorHandle {
+  connectorId: string
+  connectionId: string
+  dbType: DatabaseType
+  getSchema: () => DatasetColumn[]
+  invalidate: () => void
   dispose: () => Promise<void>
 }
 
@@ -40,39 +109,152 @@ const DATE_AGGREGATE_FUNCTIONS = new Set([
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/
+// Accepts signed integers & decimals ('0', '42', '-100', '42.50', '0.25') while rejecting
+// leading-zero codes ('00123', '02138') that are string identifiers.
+const STRICT_NUMERIC_STRING_RE = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
+const MAX_SAFE_INTEGER_DIGITS = 15
+
+const NUMERIC_SQL_TYPE_RE =
+  /^(?:int|int2|int4|int8|int16|int32|int64|int128|int256|uint8|uint16|uint32|uint64|uint128|uint256|tinyint|smallint|mediumint|integer|bigint|tiny|short|long|longlong|int24|float|float4|float8|float32|float64|bfloat16|double|double precision|real|decimal|decimal32|decimal64|decimal128|decimal256|newdecimal|numeric|money|smallmoney|number|oid|serial|smallserial|bigserial|year)$/
+
+const STRING_SQL_TYPE_RE =
+  /(?:char|text|clob|string|uuid|uniqueidentifier|json|xml|enum|set|citext|bool|boolean|bit|bytea|blob|binary|image|inet|cidr|macaddr|ipv4|ipv6|geometry|geography|hierarchyid|point|polygon|lseg|path|box|circle|name|sql_variant|interval|time(?:tz)?$)/
+
+const LIVE_CTE_ALIAS = '__vbi_base__'
 
 let connectorSequence = 0
+let liveExecutionSequence = 0
 
-function mapSqlTypeHint(sqlType?: string): DataType | null {
-  if (!sqlType) return null
-  const normalized = sqlType.toLowerCase().trim()
+/**
+ * Unwraps ClickHouse `Nullable(...)` and `LowCardinality(...)` type wrappers.
+ */
+function unwrapSqlTypeWrappers(rawType: string): string {
+  let type = rawType.trim()
+  for (;;) {
+    const match = /^(?:Nullable|LowCardinality)\((.*)\)$/i.exec(type)
+    if (!match) break
+    type = match[1].trim()
+  }
+  return type
+}
+
+/**
+ * Maps a SQL column type name (and optional PostgreSQL OID) from any Data-Peek database
+ * adapter (PostgreSQL, MySQL, SQLite, MSSQL, ClickHouse) to a VQuery `DataType`.
+ */
+export function mapSqlTypeToVbiDataType(sqlType?: string, dataTypeID?: number): DataType | null {
+  let resolved = sqlType?.trim() ?? ''
 
   if (
-    /(^|\b)(int|int2|int4|int8|tinyint|smallint|mediumint|integer|bigint|uint|float|float4|float8|double|real|decimal|numeric|money|number|serial|bigserial)(\b|\(|$)/.test(
-      normalized
-    )
+    (!resolved ||
+      resolved === 'unknown' ||
+      resolved.startsWith('unknown(') ||
+      resolved.startsWith('type_')) &&
+    typeof dataTypeID === 'number'
   ) {
+    const pgResolved = resolvePostgresType(dataTypeID)
+    if (!pgResolved.startsWith('unknown(')) {
+      resolved = pgResolved
+    }
+  }
+
+  if (!resolved) return null
+
+  const unwrapped = unwrapSqlTypeWrappers(resolved).toLowerCase()
+
+  // Arrays, ranges, and composite containers are never scalar numeric measures.
+  if (
+    unwrapped.endsWith('[]') ||
+    unwrapped.startsWith('_') ||
+    unwrapped.startsWith('array(') ||
+    unwrapped.startsWith('map(') ||
+    unwrapped.startsWith('tuple(') ||
+    unwrapped.endsWith('range')
+  ) {
+    return 'string'
+  }
+
+  // Strip precision/scale suffixes like `numeric(10, 2)` and qualifiers like `unsigned`.
+  const baseType = unwrapped
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\b(?:unsigned|signed|zerofill|varying)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  if (baseType === 'timestamp' || baseType === 'timestamptz' || baseType.startsWith('timestamp ')) {
+    return 'timestamp'
+  }
+  if (
+    baseType === 'datetime' ||
+    baseType === 'datetime2' ||
+    baseType === 'datetime64' ||
+    baseType === 'smalldatetime' ||
+    baseType === 'datetimeoffset'
+  ) {
+    return 'datetime'
+  }
+  if (baseType === 'date' || baseType === 'date32' || baseType === 'newdate') {
+    return 'date'
+  }
+  if (NUMERIC_SQL_TYPE_RE.test(baseType)) {
     return 'number'
   }
-  if (normalized.includes('timestamp')) return 'timestamp'
-  if (normalized.includes('datetime')) return 'datetime'
-  if (normalized === 'date' || normalized.startsWith('date(')) return 'date'
-  if (
-    /(char|text|clob|string|uuid|json|enum|citext|varchar|nvarchar|bool|boolean)/.test(normalized)
-  ) {
+  if (STRING_SQL_TYPE_RE.test(baseType)) {
     return 'string'
   }
   return null
 }
 
-function inferTypeFromValues(values: unknown[]): DataType {
+/**
+ * Converts Data-Peek `QueryField[]` metadata into `VbiColumnHint[]`.
+ */
+export function queryFieldsToColumnHints(
+  fields?: readonly QueryField[]
+): VbiColumnHint[] | undefined {
+  if (!fields || fields.length === 0) return undefined
+  return fields.map((field) => ({
+    name: field.name,
+    dataType: field.dataType,
+    dataTypeID: field.dataTypeID
+  }))
+}
+
+/**
+ * Returns true when `trimmed` is a safe string-encoded SQL number (e.g. PostgreSQL `int8` /
+ * `numeric` or MySQL `DECIMAL`) without matching leading-zero codes (`'00123'`) or unsafe
+ * >15-digit integer IDs (e.g. Snowflake IDs).
+ */
+export function isSafeNumericString(trimmed: string): boolean {
+  if (!STRICT_NUMERIC_STRING_RE.test(trimmed)) return false
+  const unsigned = trimmed.startsWith('-') ? trimmed.slice(1) : trimmed
+  const dotIndex = unsigned.indexOf('.')
+  const integerDigits = dotIndex === -1 ? unsigned : unsigned.slice(0, dotIndex)
+  if (integerDigits.length > MAX_SAFE_INTEGER_DIGITS) {
+    return false
+  }
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed)) return false
+  if (dotIndex === -1 && !Number.isSafeInteger(parsed)) {
+    return false
+  }
+  return true
+}
+
+function inferColumnTypeFromRows(rows: Record<string, unknown>[], columnName: string): DataType {
   let seenNumber = false
   let seenDate = false
   let seenTimestamp = false
 
-  for (const value of values) {
+  for (const row of rows) {
+    const value = row[columnName]
     if (value === null || value === undefined || value === '') continue
-    if (typeof value === 'number' || typeof value === 'bigint') {
+
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return 'string'
+      seenNumber = true
+      continue
+    }
+    if (typeof value === 'bigint') {
       seenNumber = true
       continue
     }
@@ -82,6 +264,8 @@ function inferTypeFromValues(values: unknown[]): DataType {
     }
     if (typeof value === 'string') {
       const trimmed = value.trim()
+      if (trimmed === '') continue
+
       if (ISO_DATETIME_RE.test(trimmed) && !Number.isNaN(Date.parse(trimmed))) {
         seenTimestamp = true
         continue
@@ -90,34 +274,37 @@ function inferTypeFromValues(values: unknown[]): DataType {
         seenDate = true
         continue
       }
+      if (isSafeNumericString(trimmed)) {
+        seenNumber = true
+        continue
+      }
       return 'string'
     }
     return 'string'
   }
 
   if (seenNumber && !seenDate && !seenTimestamp) return 'number'
-  if (seenTimestamp) return 'timestamp'
-  if (seenDate) return 'date'
+  if (seenTimestamp && !seenNumber) return 'timestamp'
+  if (seenDate && !seenNumber && !seenTimestamp) return 'date'
   return 'string'
 }
 
 export function inferVbiSchema(
   rows: Record<string, unknown>[],
-  columns?: VbiColumnHint[]
+  columns?: readonly VbiColumnHint[]
 ): DatasetColumn[] {
-  const sampleRows = rows.slice(0, 25)
-  const hintMap = new Map<string, string | undefined>()
+  const hintMap = new Map<string, VbiColumnHint | undefined>()
   const columnOrder: string[] = []
 
   if (columns && columns.length > 0) {
     for (const col of columns) {
       if (!hintMap.has(col.name)) {
-        hintMap.set(col.name, col.type)
+        hintMap.set(col.name, col)
         columnOrder.push(col.name)
       }
     }
   } else {
-    for (const row of sampleRows) {
+    for (const row of rows) {
       for (const key of Object.keys(row)) {
         if (!hintMap.has(key)) {
           hintMap.set(key, undefined)
@@ -128,13 +315,37 @@ export function inferVbiSchema(
   }
 
   return columnOrder.map((name) => {
-    const hinted = mapSqlTypeHint(hintMap.get(name))
+    const hint = hintMap.get(name)
+    const hinted = mapSqlTypeToVbiDataType(hint?.dataType ?? hint?.type, hint?.dataTypeID)
     if (hinted) {
       return { name, type: hinted }
     }
-    const sampleValues = sampleRows.map((row) => row[name])
-    return { name, type: inferTypeFromValues(sampleValues) }
+    return { name, type: inferColumnTypeFromRows(rows, name) }
   })
+}
+
+function parseNumericCell(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null
+  }
+  if (typeof raw === 'bigint') {
+    const num = Number(raw)
+    return Number.isFinite(num) ? num : null
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed === '') return null
+    const direct = Number(trimmed)
+    if (Number.isFinite(direct)) return direct
+    // Support SQL `money` formatted strings like "$1,234.56" or "-$42.50"
+    const currencyNormalized = trimmed.replace(/[$,\s]/g, '')
+    if (currencyNormalized !== '' && currencyNormalized !== trimmed) {
+      const parsedCurrency = Number(currencyNormalized)
+      if (Number.isFinite(parsedCurrency)) return parsedCurrency
+    }
+    return null
+  }
+  return null
 }
 
 export function normalizeRowsForVQuery(
@@ -151,14 +362,7 @@ export function normalizeRowsForVQuery(
       }
 
       if (col.type === 'number') {
-        if (typeof raw === 'number') {
-          normalized[col.name] = Number.isFinite(raw) ? raw : null
-        } else if (typeof raw === 'bigint') {
-          normalized[col.name] = Number(raw)
-        } else {
-          const parsed = Number(raw)
-          normalized[col.name] = Number.isFinite(parsed) ? parsed : null
-        }
+        normalized[col.name] = parseNumericCell(raw)
         continue
       }
 
@@ -180,69 +384,106 @@ export function normalizeRowsForVQuery(
   })
 }
 
-interface FieldSelection {
-  alias: string
-  field: string
+interface FieldSelections {
+  hasWildcard: boolean
+  dimensionKeys: Set<string>
+  measureKeys: Set<string>
 }
 
-function getFieldSelections(queryDSL: VQueryDSL<Record<string, QueryValue>>): {
-  dimensionFields: FieldSelection[]
-  measureFields: FieldSelection[]
-} {
-  const dimensionFields: FieldSelection[] = []
-  const measureFields: FieldSelection[] = []
+function collectFieldSelections(
+  queryDSL: VQueryDSL<Record<string, QueryValue>>,
+  out: FieldSelections
+): void {
+  const selectItems = queryDSL.select ?? []
+  let localWildcard = false
 
-  for (const item of queryDSL.select ?? []) {
+  for (const item of selectItems) {
+    if (item === '*') {
+      localWildcard = true
+      out.hasWildcard = true
+      continue
+    }
     if (typeof item === 'string') {
-      dimensionFields.push({ alias: item, field: item })
+      out.dimensionKeys.add(item)
       continue
     }
     if (!item || typeof item !== 'object') continue
 
-    const field = item.field
-    const alias = item.alias ?? field
+    // Calculation select items have `{ alias, expr }` without `field`
+    const exprItem = item as {
+      alias?: string
+      expr?: unknown
+      field?: string
+      aggr?: { func?: string }
+    }
+    if (typeof exprItem.expr === 'string' && exprItem.alias) {
+      out.measureKeys.add(exprItem.alias)
+      continue
+    }
+
+    const field = exprItem.field
+    const alias = exprItem.alias ?? field
     if (!field || !alias) continue
 
-    if (item.aggr?.func && !DATE_AGGREGATE_FUNCTIONS.has(item.aggr.func)) {
-      measureFields.push({ alias, field })
+    if (exprItem.aggr?.func && !DATE_AGGREGATE_FUNCTIONS.has(exprItem.aggr.func)) {
+      out.measureKeys.add(alias)
     } else {
-      dimensionFields.push({ alias, field })
+      out.dimensionKeys.add(alias)
     }
   }
 
-  return { dimensionFields, measureFields }
+  // When a wrapping query selects `*` (e.g. VBI calculations wrapping a grouped subquery),
+  // inherit measure & dimension keys from the inner `from` subquery so numeric measures stay numbers.
+  if (localWildcard && queryDSL.from && typeof queryDSL.from === 'object') {
+    collectFieldSelections(queryDSL.from as VQueryDSL<Record<string, QueryValue>>, out)
+  }
 }
 
 function normalizeMeasureOutput(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (typeof value === 'bigint') return Number(value)
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
+  return parseNumericCell(value)
 }
 
 function normalizeQueryOutput(
   queryDSL: VQueryDSL<Record<string, QueryValue>>,
   dataset: TidyDatum[]
 ): TidyDatum[] {
-  const { dimensionFields, measureFields } = getFieldSelections(queryDSL)
-  if (dimensionFields.length === 0 && measureFields.length === 0) {
+  const selections: FieldSelections = {
+    hasWildcard: false,
+    dimensionKeys: new Set(),
+    measureKeys: new Set()
+  }
+  collectFieldSelections(queryDSL, selections)
+
+  if (
+    !selections.hasWildcard &&
+    selections.dimensionKeys.size === 0 &&
+    selections.measureKeys.size === 0
+  ) {
     return dataset
   }
 
   return dataset.map((row) => {
+    if (selections.hasWildcard) {
+      const out: TidyDatum = { ...row }
+      for (const key of selections.measureKeys) {
+        if (key in row) {
+          const numeric = normalizeMeasureOutput(row[key])
+          out[key] = numeric
+        }
+      }
+      return out
+    }
+
     const out: TidyDatum = {}
-    for (const { alias, field } of measureFields) {
-      const key = alias || field
-      const numeric = normalizeMeasureOutput(row[key])
-      if (numeric !== null) {
-        out[key] = numeric
+    for (const key of selections.measureKeys) {
+      if (key in row) {
+        const numeric = normalizeMeasureOutput(row[key])
+        if (numeric !== null) {
+          out[key] = numeric
+        }
       }
     }
-    for (const { alias, field } of dimensionFields) {
-      const key = alias || field
+    for (const key of selections.dimensionKeys) {
       if (key in row) {
         out[key] = row[key]
       }
@@ -351,6 +592,247 @@ export function createResultRowsConnector(
         await vquery.close()
       } catch {
         // VQuery may never have been initialized if no query ran before unmount
+      }
+    }
+  }
+}
+
+function stripTrailingSemicolon(sql: string): string {
+  return sql.trim().replace(/;+\s*$/, '')
+}
+
+/**
+ * Compiles a `VQueryDSL` against a read-only `baseSql` CTE for dialects natively supported by
+ * `@visactor/vquery`'s SQL compiler (`mysql`). Returns `null` when the dialect should use the
+ * hybrid driver-fetch + in-memory VQuery execution path.
+ */
+export function buildLivePushdownSql(
+  baseSql: string,
+  dbType: DatabaseType,
+  queryDSL: VQueryDSL<Record<string, QueryValue>>,
+  schema: DatasetColumn[]
+): string | null {
+  if (dbType !== 'mysql') return null
+  const cleanBaseSql = stripTrailingSemicolon(baseSql)
+  if (!cleanBaseSql) return null
+
+  const compiledSql = convertDSLToMysql(queryDSL, LIVE_CTE_ALIAS, { columns: schema })
+  return `WITH \`${LIVE_CTE_ALIAS}\` AS (\n${cleanBaseSql}\n)\n${compiledSql}`
+}
+
+function getDefaultExecutor(readOnly: boolean): DataPeekQueryExecutor {
+  return async (connection, sql, executionId) => {
+    const dbApi = typeof window !== 'undefined' ? window.api?.db : undefined
+    if (!dbApi) {
+      return { success: false, error: 'Data-Peek database API is unavailable' }
+    }
+    const response = readOnly
+      ? await dbApi.queryReadOnly(connection, sql, executionId)
+      : await dbApi.query(connection, sql, executionId)
+    return response as IpcResponse<DataPeekQueryExecutorResult>
+  }
+}
+
+function getDefaultCanceller(): DataPeekQueryCanceller | undefined {
+  if (typeof window === 'undefined' || !window.api?.db?.cancelQuery) return undefined
+  return (executionId) => window.api.db.cancelQuery(executionId)
+}
+
+/**
+ * Registers an opt-in live VBI connector backed by Data-Peek's native IPC database query API
+ * (`window.api.db.queryReadOnly` / `window.api.db.query`) and `ConnectionConfig`.
+ *
+ * - Captures authoritative SQL column metadata (`QueryField[]`) directly from Data-Peek's driver.
+ * - Uses `@visactor/vquery` SQL CTE pushdown (`convertDSLToMysql`) on MySQL in `'auto'` / `'sql'`
+ *   mode and seamlessly falls back to cached base-query execution + `InMemoryQueryAdapter` for
+ *   PostgreSQL, SQLite, MSSQL, and ClickHouse without any Electron main/preload changes.
+ * - Propagates `AbortSignal` cancellations to `window.api.db.cancelQuery`.
+ */
+export function createDataPeekLiveConnector(
+  options: VbiDataPeekLiveConnectorOptions
+): VbiDataPeekLiveConnectorHandle {
+  const {
+    connection,
+    baseSql,
+    strategy = 'auto',
+    readOnly = true,
+    executeQuery = getDefaultExecutor(readOnly),
+    cancelQuery = getDefaultCanceller()
+  } = options
+
+  const cleanBaseSql = stripTrailingSemicolon(baseSql)
+  if (!cleanBaseSql) {
+    throw new Error('Base SQL query is required for Data-Peek live connector')
+  }
+  if (readOnly && !isReadOnlySql(cleanBaseSql)) {
+    throw new Error('Refused: Data-Peek live VBI connector requires a single read-only SQL query')
+  }
+
+  const connectorId =
+    options.connectorId ??
+    `data-peek-live-${connection.id}-${++connectorSequence}-${Math.random().toString(36).slice(2, 8)}`
+
+  let cachedSchema: DatasetColumn[] = options.fields ? inferVbiSchema([], options.fields) : []
+  let cachedRowsHandle: VbiResultRowsConnectorHandle | null = null
+  let baseFetchPromise: Promise<{
+    rows: Record<string, unknown>[]
+    schema: DatasetColumn[]
+  }> | null = null
+  let disposed = false
+
+  const runLiveSql = async (
+    sql: string,
+    signal?: AbortSignal
+  ): Promise<DataPeekQueryExecutorResult> => {
+    signal?.throwIfAborted()
+    if (disposed) {
+      throw new Error('Connector has been disposed')
+    }
+
+    const executionId = `vbi-live-${connectorId}-${++liveExecutionSequence}`
+    const onAbort = () => {
+      void cancelQuery?.(executionId)?.catch(() => {})
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
+    try {
+      const response = await executeQuery(connection, sql, executionId)
+      signal?.throwIfAborted()
+      if (!response.success || !response.data) {
+        throw new Error(response.error || 'Live VBI database query failed')
+      }
+      return response.data
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
+  const ensureHybridDataset = async (
+    signal?: AbortSignal
+  ): Promise<{ rows: Record<string, unknown>[]; schema: DatasetColumn[] }> => {
+    signal?.throwIfAborted()
+    if (!baseFetchPromise) {
+      baseFetchPromise = runLiveSql(cleanBaseSql, signal)
+        .then((result) => {
+          const rows = result.rows ?? []
+          const hints = result.fields?.length
+            ? queryFieldsToColumnHints(result.fields)
+            : options.fields
+          const schema = inferVbiSchema(rows, hints)
+          cachedSchema = schema
+          if (!disposed) {
+            if (cachedRowsHandle) {
+              cachedRowsHandle.updateRows(rows, hints)
+            } else {
+              cachedRowsHandle = createResultRowsConnector(rows, {
+                connectorId: `${connectorId}__mem`,
+                columns: hints
+              })
+            }
+          }
+          return { rows, schema }
+        })
+        .catch((err) => {
+          baseFetchPromise = null
+          throw err
+        })
+    }
+
+    return baseFetchPromise
+  }
+
+  const discoverSchema = async (): Promise<DatasetColumn[]> => {
+    if (disposed) return []
+    if (cachedSchema.length > 0) return cachedSchema
+
+    const useSqlOnlySchemaProbe =
+      strategy === 'sql' || (strategy === 'auto' && connection.dbType === 'mysql')
+
+    if (useSqlOnlySchemaProbe) {
+      const probeSql =
+        connection.dbType === 'mssql'
+          ? `SELECT TOP 1 * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS}`
+          : `SELECT * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS} LIMIT 1`
+      const result = await runLiveSql(probeSql)
+      const hints = result.fields?.length ? queryFieldsToColumnHints(result.fields) : options.fields
+      cachedSchema = inferVbiSchema(result.rows ?? [], hints)
+      return cachedSchema
+    }
+
+    const { schema } = await ensureHybridDataset()
+    return schema
+  }
+
+  const connectorFactory = async (): Promise<VBIConnector> => ({
+    discoverSchema,
+    query: async ({ queryDSL, schema, signal }) => {
+      signal?.throwIfAborted()
+      if (disposed) return { dataset: [] }
+
+      const typedDSL = queryDSL as VQueryDSL<Record<string, QueryValue>>
+      const activeSchema = (
+        schema.length > 0 ? schema : cachedSchema.length > 0 ? cachedSchema : await discoverSchema()
+      ) as DatasetColumn[]
+
+      if (strategy !== 'hybrid') {
+        const pushdownSql = buildLivePushdownSql(
+          cleanBaseSql,
+          connection.dbType,
+          typedDSL,
+          activeSchema
+        )
+        if (pushdownSql) {
+          try {
+            const liveResult = await runLiveSql(pushdownSql, signal)
+            return {
+              dataset: normalizeQueryOutput(typedDSL, (liveResult.rows ?? []) as TidyDatum[])
+            }
+          } catch (err) {
+            if (strategy === 'sql' || signal?.aborted) {
+              throw err
+            }
+            // In 'auto' mode, fall back cleanly to hybrid Data-Peek fetch + in-memory VQuery
+          }
+        } else if (strategy === 'sql') {
+          throw new Error(
+            `Live SQL pushdown is not supported for dialect "${connection.dbType}"; use strategy "auto" or "hybrid"`
+          )
+        }
+      }
+
+      const { schema: hybridSchema } = await ensureHybridDataset(signal)
+      if (!cachedRowsHandle || disposed) return { dataset: [] }
+      const innerConnector = await VBI.connectors.get(cachedRowsHandle.connectorId)
+      return innerConnector.query({
+        queryDSL,
+        schema: activeSchema.length > 0 ? activeSchema : hybridSchema,
+        signal
+      })
+    }
+  })
+
+  VBI.connectors.register(connectorId, connectorFactory)
+
+  return {
+    connectorId,
+    connectionId: connection.id,
+    dbType: connection.dbType,
+    getSchema: () => cachedSchema,
+    invalidate: () => {
+      baseFetchPromise = null
+      if (!options.fields) {
+        cachedSchema = []
+      }
+    },
+    dispose: async () => {
+      if (disposed) return
+      disposed = true
+      baseFetchPromise = null
+      VBI.connectors.unregister(connectorId)
+      if (cachedRowsHandle) {
+        const handle = cachedRowsHandle
+        cachedRowsHandle = null
+        await handle.dispose()
       }
     }
   }

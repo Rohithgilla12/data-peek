@@ -33,8 +33,8 @@ export function ensureVSeedRegistered(): void {
 }
 
 export interface VbiChartRendererHandle {
-  exportPng: () => string | null
-  downloadPng: (filename?: string) => boolean
+  exportPng: () => Promise<string | null>
+  downloadPng: (filename?: string) => Promise<boolean>
 }
 
 export interface VbiChartRendererProps {
@@ -51,7 +51,7 @@ export interface VbiChartRendererProps {
 export interface VbiMountedVChart {
   renderSync: () => void
   resize: (width: number, height: number) => void
-  getDataURL: () => string
+  getDataURL: () => Promise<string> | string
   release: () => void
 }
 
@@ -74,7 +74,7 @@ export interface VbiMountFactories {
 
 export interface VbiMountedHandle {
   kind: 'vchart' | 'table' | 'pivotTable' | 'pivotChart'
-  exportPng: () => string | null
+  exportPng: () => Promise<string | null>
   dispose: () => void
 }
 
@@ -213,15 +213,17 @@ export function mountVbiVisualization(
 
   return {
     kind,
-    exportPng: () => {
+    exportPng: async () => {
       if (disposed) return null
       try {
         if (vchartInstance) {
-          return vchartInstance.getDataURL()
+          const url = await vchartInstance.getDataURL()
+          return typeof url === 'string' && url.length > 0 ? url : null
         }
         const canvas = container.querySelector?.('canvas')
         if (canvas) {
-          return canvas.toDataURL('image/png')
+          const url = canvas.toDataURL('image/png')
+          return typeof url === 'string' && url.length > 0 ? url : null
         }
       } catch {
         return null
@@ -281,6 +283,47 @@ function useResolvedTheme(override?: 'light' | 'dark'): 'light' | 'dark' {
   return resolved
 }
 
+export async function triggerPngDownload(
+  exportPng: () => Promise<string | null>,
+  filename = 'data-peek-chart.png',
+  doc: Pick<Document, 'createElement'> | undefined = typeof document !== 'undefined'
+    ? document
+    : undefined
+): Promise<boolean> {
+  const dataUrl = await exportPng()
+  if (!dataUrl || !doc) return false
+  const anchor = doc.createElement('a')
+  anchor.href = dataUrl
+  anchor.download = filename
+  anchor.click()
+  return true
+}
+
+export function syncVbiChartMount(options: {
+  container: HTMLElement | null
+  vseed: VSeed | null
+  resolvedTheme: 'light' | 'dark'
+  setRenderError: (error: string | null) => void
+  onRenderError?: (error: Error) => void
+  factories?: VbiMountFactories
+}): VbiMountedHandle | null {
+  const { container, vseed, resolvedTheme, setRenderError, onRenderError, factories } = options
+  if (!container || !vseed) {
+    setRenderError(null)
+    return null
+  }
+
+  setRenderError(null)
+  try {
+    return mountVbiVisualization(container, vseed, resolvedTheme, factories)
+  } catch (err) {
+    const nextError = err instanceof Error ? err : new Error(String(err))
+    setRenderError(nextError.message)
+    onRenderError?.(nextError)
+    return null
+  }
+}
+
 /**
  * Pure Canvas renderer for Headless VBI `VSeed` specs supporting VChart (34+ chart types)
  * and VTable (`PivotTable`, `Table`, `PivotChart`). Handles dark/light theme sync,
@@ -305,19 +348,13 @@ export const VbiChartRenderer = React.forwardRef<VbiChartRendererHandle, VbiChar
     const [renderError, setRenderError] = React.useState<string | null>(null)
     const resolvedTheme = useResolvedTheme(themeOverride)
 
-    const exportPng = React.useCallback((): string | null => {
-      return mountedRef.current?.exportPng() ?? null
+    const exportPng = React.useCallback(async (): Promise<string | null> => {
+      return (await mountedRef.current?.exportPng()) ?? null
     }, [])
 
     const downloadPng = React.useCallback(
-      (filename = 'data-peek-vbi-chart.png'): boolean => {
-        const dataUrl = exportPng()
-        if (!dataUrl || typeof document === 'undefined') return false
-        const anchor = document.createElement('a')
-        anchor.href = dataUrl
-        anchor.download = filename
-        anchor.click()
-        return true
+      async (filename = 'data-peek-chart.png'): Promise<boolean> => {
+        return triggerPngDownload(exportPng, filename)
       },
       [exportPng]
     )
@@ -332,23 +369,14 @@ export const VbiChartRenderer = React.forwardRef<VbiChartRendererHandle, VbiChar
     )
 
     React.useEffect(() => {
-      const container = containerRef.current
-      if (!container || !vseed) {
-        mountedRef.current = null
-        return
-      }
-
-      setRenderError(null)
-      let handle: VbiMountedHandle | null = null
-
-      try {
-        handle = mountVbiVisualization(container, vseed, resolvedTheme)
-        mountedRef.current = handle
-      } catch (err) {
-        const nextError = err instanceof Error ? err : new Error(String(err))
-        setRenderError(nextError.message)
-        onRenderError?.(nextError)
-      }
+      const handle = syncVbiChartMount({
+        container: containerRef.current,
+        vseed,
+        resolvedTheme,
+        setRenderError,
+        onRenderError
+      })
+      mountedRef.current = handle
 
       return () => {
         handle?.dispose()

@@ -15,13 +15,16 @@ vi.mock('@visactor/vbi-component/chart-editor', () => ({
 import {
   VbiChartRenderer,
   mountVbiVisualization,
+  syncVbiChartMount,
+  triggerPngDownload,
   type VbiMountedTable,
   type VbiMountedVChart
 } from '../vbi-chart-renderer'
 import {
   DATA_PEEK_VBI_THEME_TOKENS,
   VbiVisualExplorer,
-  isDslCompatibleWithSchema
+  isDslCompatibleWithSchema,
+  resolveExplorerInitialDsl
 } from '../vbi-visual-explorer'
 import { validateInlineVbiDsl } from '../vbi-inline-chart'
 
@@ -56,11 +59,11 @@ const TABLE_VSEED: VSeed = {
 }
 
 describe('VbiChartRenderer mount lifecycle & cleanup', () => {
-  it('mounts VChart, handles ResizeObserver + PNG export, and calls release() on dispose', () => {
+  it('mounts VChart, handles ResizeObserver + async PNG export, and calls release() on dispose', async () => {
     const renderSync = vi.fn()
     const resize = vi.fn()
     const release = vi.fn()
-    const getDataURL = vi.fn(() => 'data:image/png;base64,vchart-mock')
+    const getDataURL = vi.fn(() => Promise.resolve('data:image/png;base64,vchart-mock'))
     const observe = vi.fn()
     const disconnect = vi.fn()
     const observerState: { cb: ResizeObserverCallback | null } = { cb: null }
@@ -83,7 +86,19 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
     expect(handle?.kind).toBe('vchart')
     expect(renderSync).toHaveBeenCalledTimes(1)
     expect(observe).toHaveBeenCalledWith(fakeContainer)
-    expect(handle?.exportPng()).toBe('data:image/png;base64,vchart-mock')
+    await expect(handle?.exportPng()).resolves.toBe('data:image/png;base64,vchart-mock')
+
+    // Verify downloadPng awaits async getDataURL() and assigns a real string to anchor.href
+    const mockAnchor = { href: '', download: '', click: vi.fn() }
+    const mockDoc = {
+      createElement: vi.fn(() => mockAnchor as unknown as HTMLAnchorElement)
+    } as unknown as Pick<Document, 'createElement'>
+    await expect(
+      triggerPngDownload(() => handle!.exportPng(), 'revenue.png', mockDoc)
+    ).resolves.toBe(true)
+    expect(mockAnchor.href).toBe('data:image/png;base64,vchart-mock')
+    expect(mockAnchor.download).toBe('revenue.png')
+    expect(mockAnchor.click).toHaveBeenCalledTimes(1)
 
     // Trigger resize observer callback
     observerState.cb?.(
@@ -96,14 +111,78 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
     handle?.dispose()
     expect(disconnect).toHaveBeenCalledTimes(1)
     expect(release).toHaveBeenCalledTimes(1)
-    expect(handle?.exportPng()).toBeNull()
+    await expect(handle?.exportPng()).resolves.toBeNull()
 
     // Idempotent second dispose does not double-release
     handle?.dispose()
     expect(release).toHaveBeenCalledTimes(1)
   })
 
-  it('mounts PivotTable and ListTable via VTable factories and releases on dispose', () => {
+  it('catches rejected async VChart.getDataURL() and skips anchor click in downloadPng', async () => {
+    const fakeContainer = {} as HTMLElement
+    const handle = mountVbiVisualization(fakeContainer, COLUMN_VSEED, 'dark', {
+      createVChart: (): VbiMountedVChart => ({
+        renderSync: vi.fn(),
+        resize: vi.fn(),
+        getDataURL: vi.fn(() => Promise.reject(new Error('canvas tainted'))),
+        release: vi.fn()
+      })
+    })
+
+    await expect(handle?.exportPng()).resolves.toBeNull()
+
+    const mockAnchor = { href: '', download: '', click: vi.fn() }
+    const mockDoc = {
+      createElement: vi.fn(() => mockAnchor as unknown as HTMLAnchorElement)
+    } as unknown as Pick<Document, 'createElement'>
+    await expect(
+      triggerPngDownload(() => handle!.exportPng(), 'broken.png', mockDoc)
+    ).resolves.toBe(false)
+    expect(mockAnchor.click).not.toHaveBeenCalled()
+
+    handle?.dispose()
+  })
+
+  it('clears stale renderError when vseed transitions to null', () => {
+    const setRenderError = vi.fn()
+    const onRenderError = vi.fn()
+    const fakeContainer = {} as HTMLElement
+
+    // 1. Mounting fails -> renderError is set
+    const failedHandle = syncVbiChartMount({
+      container: fakeContainer,
+      vseed: COLUMN_VSEED,
+      resolvedTheme: 'dark',
+      setRenderError,
+      onRenderError,
+      factories: {
+        createVChart: (): VbiMountedVChart => ({
+          renderSync: () => {
+            throw new Error('webgl context lost')
+          },
+          resize: vi.fn(),
+          getDataURL: vi.fn(() => Promise.resolve('')),
+          release: vi.fn()
+        })
+      }
+    })
+    expect(failedHandle).toBeNull()
+    expect(setRenderError).toHaveBeenLastCalledWith('webgl context lost')
+    expect(onRenderError).toHaveBeenCalledTimes(1)
+
+    // 2. Visualization cleared (vseed = null) -> renderError must be cleared
+    const clearedHandle = syncVbiChartMount({
+      container: fakeContainer,
+      vseed: null,
+      resolvedTheme: 'dark',
+      setRenderError,
+      onRenderError
+    })
+    expect(clearedHandle).toBeNull()
+    expect(setRenderError).toHaveBeenLastCalledWith(null)
+  })
+
+  it('mounts PivotTable and ListTable via VTable factories and releases on dispose', async () => {
     const pivotResize = vi.fn()
     const pivotRelease = vi.fn()
     const tableRelease = vi.fn()
@@ -119,7 +198,7 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
       })
     })
     expect(pivotHandle?.kind).toBe('pivotTable')
-    expect(pivotHandle?.exportPng()).toBe('data:image/png;base64,vtable-mock')
+    await expect(pivotHandle?.exportPng()).resolves.toBe('data:image/png;base64,vtable-mock')
     pivotHandle?.dispose()
     expect(pivotRelease).toHaveBeenCalledTimes(1)
 
@@ -183,7 +262,7 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
             throw new Error('canvas context lost')
           },
           resize: vi.fn(),
-          getDataURL: vi.fn(() => ''),
+          getDataURL: vi.fn(() => Promise.resolve('')),
           release
         })
       })
@@ -192,7 +271,7 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
     expect(release).toHaveBeenCalledTimes(1)
   })
 
-  it('detects stale DSL fields when query schema changes and validates inline DSL safely', () => {
+  it('detects stale DSL fields, initializes Explore from saved widget DSL, and validates inline DSL safely', () => {
     const ordersSchema = [
       { name: 'quarter', type: 'string' as const },
       { name: 'region', type: 'string' as const },
@@ -203,10 +282,17 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
       { name: 'requests', type: 'number' as const }
     ]
 
-    const ordersDsl = {
-      dimensions: [{ id: 'd1', field: 'quarter', alias: 'Quarter' }],
+    const savedFilteredPivotDsl = {
+      chartType: 'pivotTable',
+      dimensions: [{ id: 'd1', field: 'quarter', alias: 'Quarter', encoding: 'row' as const }],
       measures: [
-        { id: 'm1', field: 'revenue', alias: 'Revenue', aggregate: { func: 'sum' as const } }
+        {
+          id: 'm1',
+          field: 'revenue',
+          alias: 'Revenue',
+          aggregate: { func: 'sum' as const },
+          encoding: 'detail' as const
+        }
       ],
       whereFilter: {
         id: 'root',
@@ -218,42 +304,67 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
             conditions: [{ id: 'f1', field: 'region', op: '=', value: 'NA' }]
           }
         ]
-      }
+      },
+      theme: 'dark' as const,
+      locale: 'en-US' as const,
+      version: 0
     }
 
-    expect(isDslCompatibleWithSchema(ordersDsl, ordersSchema)).toBe(true)
-    expect(isDslCompatibleWithSchema(ordersDsl, telemetrySchema)).toBe(false)
-    // Stale nested filter field even when dim/mea match
+    expect(isDslCompatibleWithSchema(savedFilteredPivotDsl, ordersSchema)).toBe(true)
+    expect(isDslCompatibleWithSchema(savedFilteredPivotDsl, telemetrySchema)).toBe(false)
     expect(
-      isDslCompatibleWithSchema(ordersDsl, [
+      isDslCompatibleWithSchema(savedFilteredPivotDsl, [
         { name: 'quarter', type: 'string' },
         { name: 'revenue', type: 'number' }
       ])
     ).toBe(false)
 
+    // resolveExplorerInitialDsl preserves saved filtered pivotTable DSL when compatible
+    const fallbackDsl = {
+      connectorId: 'conn-new',
+      chartType: 'column',
+      dimensions: [{ id: 'dim-1', field: 'quarter', alias: 'quarter', encoding: 'xAxis' as const }],
+      measures: [
+        {
+          id: 'mea-1',
+          field: 'revenue',
+          alias: 'revenue',
+          aggregate: { func: 'sum' as const },
+          encoding: 'yAxis' as const
+        }
+      ],
+      theme: 'dark' as const,
+      locale: 'en-US' as const,
+      version: 0
+    }
+    const resolvedValid = resolveExplorerInitialDsl(
+      savedFilteredPivotDsl,
+      'conn-new',
+      ordersSchema,
+      fallbackDsl
+    )
+    expect(resolvedValid.chartType).toBe('pivotTable')
+    expect(resolvedValid.connectorId).toBe('conn-new')
+    expect(resolvedValid.whereFilter).toEqual(savedFilteredPivotDsl.whereFilter)
+
+    // Falls back cleanly when saved DSL is invalid or incompatible with current schema
+    expect(
+      resolveExplorerInitialDsl(savedFilteredPivotDsl, 'conn-new', telemetrySchema, fallbackDsl)
+    ).toEqual(fallbackDsl)
+    expect(
+      resolveExplorerInitialDsl(
+        { chartType: 'pivotTable', version: 'bad' },
+        'conn-new',
+        ordersSchema,
+        fallbackDsl
+      )
+    ).toEqual(fallbackDsl)
+
     // Invalid persisted inline DSL is rejected cleanly instead of crashing React
     const invalidResult = validateInlineVbiDsl({ chartType: 'column', version: 'bad' }, 'conn-1')
     expect(invalidResult.ok).toBe(false)
 
-    const validResult = validateInlineVbiDsl(
-      {
-        chartType: 'pivotTable',
-        dimensions: [{ id: 'd1', field: 'quarter', alias: 'Quarter', encoding: 'row' }],
-        measures: [
-          {
-            id: 'm1',
-            field: 'revenue',
-            alias: 'Revenue',
-            aggregate: { func: 'sum' },
-            encoding: 'detail'
-          }
-        ],
-        theme: 'dark',
-        locale: 'en-US',
-        version: 0
-      },
-      'conn-1'
-    )
+    const validResult = validateInlineVbiDsl(savedFilteredPivotDsl, 'conn-1')
     expect(validResult.ok).toBe(true)
   })
 })

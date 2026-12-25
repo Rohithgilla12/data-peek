@@ -35,7 +35,7 @@ import type {
   AISchemaData,
   AIReportData
 } from './ai-chat-panel'
-import type { ConnectionConfig, SchemaInfo } from '@data-peek/shared'
+import type { ConnectionConfig, QueryField, SchemaInfo } from '@data-peek/shared'
 import { isReadOnlySql } from '@data-peek/shared'
 
 interface AIMessageProps {
@@ -63,6 +63,7 @@ export function AIMessage({
 }: AIMessageProps) {
   const [copiedContent, setCopiedContent] = React.useState(false)
   const [chartData, setChartData] = React.useState<Record<string, unknown>[] | null>(null)
+  const [chartFields, setChartFields] = React.useState<QueryField[] | undefined>(undefined)
   const [chartLoading, setChartLoading] = React.useState(false)
   const [chartError, setChartError] = React.useState<string | null>(null)
   const [metricValue, setMetricValue] = React.useState<number | string | null>(null)
@@ -286,8 +287,12 @@ export function AIMessage({
           if (!isReadOnlySql(sql)) throw new Error('Not run: the query is not read-only')
           const response = await window.api.db.queryReadOnly(connection, sql)
           if (response.success && response.data) {
-            const data = response.data as { rows: Record<string, unknown>[] }
+            const data = response.data as {
+              rows: Record<string, unknown>[]
+              fields?: QueryField[]
+            }
             setChartData(data.rows)
+            setChartFields(data.fields)
           } else {
             setChartError(response.error || 'Failed to fetch chart data')
           }
@@ -420,6 +425,7 @@ export function AIMessage({
             description: chartResponseData.description,
             chartType: chartResponseData.chartType,
             data: chartData,
+            fields: chartFields,
             xKey: chartResponseData.xKey,
             yKeys: chartResponseData.yKeys
           }

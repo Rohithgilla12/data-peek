@@ -148,14 +148,24 @@ export function formatChartTypeLabel(chartType: string): string {
 }
 
 /**
+ * Resolves a chart type into a valid VBI chart type.
+ * When `isLegacy` is `true`, legacy Recharts `'bar'` (vertical bars) is mapped to VBI `'column'`.
+ * When `isLegacy` is `false`, explicit native VBI chart types (including horizontal `'bar'`) are
+ * preserved verbatim.
+ */
+export function resolveVbiChartType(chartType?: string, isLegacy = false): string {
+  if (!chartType) return 'column'
+  if (isLegacy && chartType === 'bar') return 'column'
+  if (AVAILABLE_CHART_SET.has(chartType)) return chartType
+  return 'column'
+}
+
+/**
  * Maps legacy Data-Peek Recharts chart types (`bar | line | pie | area`) into their
  * semantic VBI equivalents, while passing through any valid VBI chart type unchanged.
  */
 export function mapLegacyChartTypeToVbi(chartType?: string): string {
-  if (!chartType) return 'column'
-  if (chartType === 'bar') return 'column'
-  if (AVAILABLE_CHART_SET.has(chartType)) return chartType
-  return 'column'
+  return resolveVbiChartType(chartType, true)
 }
 
 export interface InitialVbiDslOptions {
@@ -164,6 +174,11 @@ export interface InitialVbiDslOptions {
   xKey?: string
   yKeys?: string[]
   chartType?: string
+  /**
+   * When `true` (default), treats `'bar'` as a legacy Recharts vertical bar chart (`'column'`).
+   * Pass `false` when `chartType` is an explicit native VBI chart type (e.g. `config.vbi.chartType`).
+   */
+  isLegacyChartType?: boolean
   theme?: 'light' | 'dark'
   limit?: number
 }
@@ -186,8 +201,16 @@ const MULTI_DIMENSION_DEFAULT_TYPES = new Set(['pivotTable', 'heatmap', 'sankey'
  * legacy `xKey`/`yKeys` hints, assigning chart-appropriate encodings via VBI metadata.
  */
 export function buildInitialVbiChartDsl(options: InitialVbiDslOptions): VBIChartDSLInput {
-  const { connectorId, schema, xKey, yKeys, theme = 'dark', limit } = options
-  const vbiChartType = mapLegacyChartTypeToVbi(options.chartType)
+  const {
+    connectorId,
+    schema,
+    xKey,
+    yKeys,
+    isLegacyChartType = true,
+    theme = 'dark',
+    limit
+  } = options
+  const vbiChartType = resolveVbiChartType(options.chartType, isLegacyChartType)
   const columnMap = new Map(schema.map((col) => [col.name, col]))
 
   const nonNumericColumns = schema.filter((col) => col.type !== 'number')

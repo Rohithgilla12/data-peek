@@ -184,13 +184,21 @@ export function EditWidgetDialog({
       let config: ChartWidgetConfig | KPIWidgetConfig | TableWidgetConfig
 
       if (widgetType === 'chart') {
+        const existingChartConfig =
+          widget.config.widgetType === 'chart' ? (widget.config as ChartWidgetConfig) : undefined
         config = {
           widgetType: 'chart',
           chartType,
           xKey,
           yKeys: yKeys.split(',').map((k) => k.trim()),
-          showLegend: true,
-          showGrid: true
+          showLegend: existingChartConfig?.showLegend ?? true,
+          showGrid: existingChartConfig?.showGrid ?? true,
+          ...(existingChartConfig?.colors ? { colors: existingChartConfig.colors } : {}),
+          ...(existingChartConfig?.title ? { title: existingChartConfig.title } : {}),
+          ...(existingChartConfig?.description
+            ? { description: existingChartConfig.description }
+            : {}),
+          ...(existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
         }
       } else if (widgetType === 'kpi') {
         config = {

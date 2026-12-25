@@ -56,11 +56,13 @@ export const DATA_PEEK_VBI_THEME_TOKENS: Record<'light' | 'dark', HostThemeToken
 
 export interface VbiVisualExplorerProps {
   rows: Record<string, unknown>[]
-  columns?: VbiColumnHint[]
+  columns?: readonly VbiColumnHint[]
   initialXKey?: string
   initialYKeys?: string[]
   initialChartType?: string
-  initialDsl?: VBIChartDSLInput
+  /** Set to `false` when `initialChartType` is an explicit native VBI chart type. */
+  isLegacyChartType?: boolean
+  initialDsl?: VBIChartDSLInput | Record<string, unknown>
   title?: string
   compact?: boolean
   height?: number | string
@@ -170,14 +172,18 @@ export function isDslCompatibleWithSchema(
   const availableFields = new Set(schema.map((col) => col.name))
   const referencedFields = new Set<string>()
 
-  collectLeafFields(
-    dsl.dimensions as ReadonlyArray<{ field?: string; children?: ReadonlyArray<unknown> }>,
-    referencedFields
-  )
-  collectLeafFields(
-    dsl.measures as ReadonlyArray<{ field?: string; children?: ReadonlyArray<unknown> }>,
-    referencedFields
-  )
+  if (Array.isArray(dsl.dimensions)) {
+    collectLeafFields(
+      dsl.dimensions as ReadonlyArray<{ field?: string; children?: ReadonlyArray<unknown> }>,
+      referencedFields
+    )
+  }
+  if (Array.isArray(dsl.measures)) {
+    collectLeafFields(
+      dsl.measures as ReadonlyArray<{ field?: string; children?: ReadonlyArray<unknown> }>,
+      referencedFields
+    )
+  }
   if (dsl.whereFilter && isVBIWhereGroup(dsl.whereFilter as VBIWhereClause)) {
     collectWhereFields(
       (dsl.whereFilter as { conditions?: VBIWhereClause[] }).conditions,
@@ -200,6 +206,33 @@ export function isDslCompatibleWithSchema(
   return true
 }
 
+/**
+ * Validates and checks schema compatibility for a persisted `initialDsl` candidate, falling back
+ * to `fallbackDsl` whenever the saved DSL is invalid or references stale columns.
+ */
+export function resolveExplorerInitialDsl(
+  candidate: VBIChartDSLInput | Record<string, unknown> | null | undefined,
+  connectorId: string,
+  schema: readonly DatasetColumn[],
+  fallbackDsl: VBIChartDSLInput
+): VBIChartDSLInput {
+  if (!candidate || typeof candidate !== 'object') {
+    return fallbackDsl
+  }
+  const withConnector = {
+    ...candidate,
+    connectorId
+  }
+  const parsed = zVBIChartDSL.safeParse(withConnector)
+  if (!parsed.success) {
+    return fallbackDsl
+  }
+  if (!isDslCompatibleWithSchema(parsed.data, schema)) {
+    return fallbackDsl
+  }
+  return withConnector as VBIChartDSLInput
+}
+
 interface ActiveBuilderState {
   builder: VBIChartBuilder
   connector: VbiResultRowsConnectorHandle
@@ -220,6 +253,7 @@ export function VbiVisualExplorer({
   initialXKey,
   initialYKeys,
   initialChartType,
+  isLegacyChartType = true,
   initialDsl,
   compact = false,
   height,
@@ -242,6 +276,7 @@ export function VbiVisualExplorer({
     initialXKey,
     initialYKeys,
     initialChartType,
+    isLegacyChartType,
     initialDsl
   })
 
@@ -269,24 +304,16 @@ export function VbiVisualExplorer({
       xKey: cfg.initialXKey,
       yKeys: cfg.initialYKeys,
       chartType: cfg.initialChartType,
+      isLegacyChartType: cfg.isLegacyChartType,
       theme: resolvedTheme
     })
 
-    const candidateDsl: VBIChartDSLInput =
-      canReusePrevious && previousDsl
-        ? {
-            ...previousDsl,
-            connectorId: connector.connectorId
-          }
-        : cfg.initialDsl && isDslCompatibleWithSchema(cfg.initialDsl, schema)
-          ? {
-              ...cfg.initialDsl,
-              connectorId: connector.connectorId
-            }
-          : fallbackDsl
-
-    const parsed = zVBIChartDSL.safeParse(candidateDsl)
-    const safeDsl: VBIChartDSLInput = parsed.success ? candidateDsl : fallbackDsl
+    const safeDsl = resolveExplorerInitialDsl(
+      canReusePrevious ? previousDsl : cfg.initialDsl,
+      connector.connectorId,
+      schema,
+      fallbackDsl
+    )
 
     let builder: VBIChartBuilder
     try {
@@ -311,6 +338,7 @@ export function VbiVisualExplorer({
 
     return () => {
       unsubscribe()
+      VBI.resources.chart.unregister(builder.getUUID())
       builder.undoManager.destroy()
       builder.doc.destroy()
       void connector.dispose()

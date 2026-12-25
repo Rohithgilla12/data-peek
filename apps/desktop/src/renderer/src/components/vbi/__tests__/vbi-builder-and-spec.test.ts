@@ -16,9 +16,14 @@ import {
 import {
   VBI_ALL_CHART_TYPES,
   buildInitialVbiChartDsl,
-  mapLegacyChartTypeToVbi
+  mapLegacyChartTypeToVbi,
+  resolveVbiChartType
 } from '../vbi-chart-catalog'
-import { createResultRowsConnector, type VbiResultRowsConnectorHandle } from '../vbi-connector'
+import {
+  createResultRowsConnector,
+  queryFieldsToColumnHints,
+  type VbiResultRowsConnectorHandle
+} from '../vbi-connector'
 
 registerAll()
 
@@ -70,6 +75,119 @@ describe('VBI chart builder, encoding transitions, undo/redo, and VSeed output',
     expect(mapLegacyChartTypeToVbi('pie')).toBe('pie')
     expect(mapLegacyChartTypeToVbi('area')).toBe('area')
     expect(mapLegacyChartTypeToVbi('pivotTable')).toBe('pivotTable')
+
+    // Native VBI `bar` (horizontal bar) is preserved when isLegacy = false
+    expect(resolveVbiChartType('bar', false)).toBe('bar')
+    expect(resolveVbiChartType('bar', true)).toBe('column')
+  })
+
+  it('preserves native VBI horizontal bar chartType & encodings while mapping legacy bar to column', () => {
+    const handle = createResultRowsConnector(SAMPLE_ROWS)
+    handles.push(handle)
+
+    const nativeBarDsl = buildInitialVbiChartDsl({
+      connectorId: handle.connectorId,
+      schema: handle.getSchema(),
+      xKey: 'quarter',
+      yKeys: ['revenue'],
+      chartType: 'bar',
+      isLegacyChartType: false
+    })
+    expect(nativeBarDsl.chartType).toBe('bar')
+    expect(nativeBarDsl.dimensions?.[0]).toMatchObject({ field: 'quarter', encoding: 'yAxis' })
+    expect(nativeBarDsl.measures?.[0]).toMatchObject({ field: 'revenue', encoding: 'xAxis' })
+
+    const legacyBarDsl = buildInitialVbiChartDsl({
+      connectorId: handle.connectorId,
+      schema: handle.getSchema(),
+      xKey: 'quarter',
+      yKeys: ['revenue'],
+      chartType: 'bar',
+      isLegacyChartType: true
+    })
+    expect(legacyBarDsl.chartType).toBe('column')
+    expect(legacyBarDsl.dimensions?.[0]).toMatchObject({ field: 'quarter', encoding: 'xAxis' })
+    expect(legacyBarDsl.measures?.[0]).toMatchObject({ field: 'revenue', encoding: 'yAxis' })
+  })
+
+  it('initializes SUM measures for PostgreSQL string-encoded numeric aggregates and unregisters builders cleanly', async () => {
+    const pgRows = [
+      { region: 'NA', total_revenue: '1200.50', order_count: '10' },
+      { region: 'EU', total_revenue: '800.25', order_count: '5' }
+    ]
+    const handle = createResultRowsConnector(pgRows, {
+      columns: queryFieldsToColumnHints([
+        { name: 'region', dataType: 'text', dataTypeID: 25 },
+        { name: 'total_revenue', dataType: 'numeric', dataTypeID: 1700 },
+        { name: 'order_count', dataType: 'bigint', dataTypeID: 20 }
+      ])
+    })
+    handles.push(handle)
+
+    const dsl = buildInitialVbiChartDsl({
+      connectorId: handle.connectorId,
+      schema: handle.getSchema(),
+      xKey: 'region',
+      yKeys: ['total_revenue']
+    })
+
+    expect(dsl.measures?.[0]).toMatchObject({
+      field: 'total_revenue',
+      aggregate: { func: 'sum' }
+    })
+
+    const builder = VBI.chart.create(dsl)
+    const uuid = builder.getUUID()
+    expect(VBI.resources.chart.has(uuid)).toBe(true)
+
+    const vseed = (await builder.buildVSeed()) as VSeed & { dataset?: Record<string, unknown>[] }
+    const sum = (vseed.dataset ?? []).reduce((acc, row) => acc + Number(row['mea-1'] ?? 0), 0)
+    expect(sum).toBe(2000.75)
+
+    VBI.resources.chart.unregister(uuid)
+    builder.undoManager.destroy()
+    builder.doc.destroy()
+    expect(VBI.resources.chart.has(uuid)).toBe(false)
+  })
+
+  it('evaluates VBI calculations end-to-end via builder.buildVSeed() without dropping rows', async () => {
+    const handle = createResultRowsConnector([
+      { region: 'NA', revenue: '300.00', cost: '120.00' },
+      { region: 'EU', revenue: '150.00', cost: '50.00' }
+    ])
+    handles.push(handle)
+
+    const builder = VBI.chart.create({
+      connectorId: handle.connectorId,
+      chartType: 'column',
+      dimensions: [{ id: 'dim1', field: 'region', alias: 'Region', encoding: 'xAxis' }],
+      measures: [
+        {
+          id: 'mea1',
+          field: 'revenue',
+          alias: 'Revenue',
+          aggregate: { func: 'sum' },
+          encoding: 'yAxis'
+        },
+        { id: 'mea2', field: 'cost', alias: 'Cost', aggregate: { func: 'sum' }, encoding: 'yAxis' }
+      ],
+      calculations: [
+        { id: 'calc_profit', alias: 'Profit', expr: 'mea1 - mea2', encoding: 'yAxis' }
+      ],
+      theme: 'dark',
+      locale: 'en-US',
+      version: 0
+    })
+
+    const vseed = (await builder.buildVSeed()) as VSeed & { dataset?: Record<string, unknown>[] }
+    expect(vseed.dataset).toHaveLength(2)
+    const byRegion = new Map((vseed.dataset ?? []).map((r) => [r.dim1, r.calc_profit]))
+    expect(byRegion.get('NA')).toBe(180)
+    expect(byRegion.get('EU')).toBe(100)
+
+    VBI.resources.chart.unregister(builder.getUUID())
+    builder.undoManager.destroy()
+    builder.doc.destroy()
   })
 
   it('supports DSL round-trip and Yjs UndoManager undo/redo across mutations', () => {

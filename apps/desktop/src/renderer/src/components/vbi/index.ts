@@ -3,14 +3,29 @@ export type { VbiChartRendererHandle, VbiChartRendererProps } from './vbi-chart-
 export {
   DATA_PEEK_VBI_THEME_TOKENS,
   VbiVisualExplorer,
-  isDslCompatibleWithSchema
+  isDslCompatibleWithSchema,
+  resolveExplorerInitialDsl
 } from './vbi-visual-explorer'
 export type { VbiVisualExplorerProps } from './vbi-visual-explorer'
 export { VbiInlineChart, validateInlineVbiDsl } from './vbi-inline-chart'
 export type { VbiInlineChartProps } from './vbi-inline-chart'
-export { createResultRowsConnector, inferVbiSchema, normalizeRowsForVQuery } from './vbi-connector'
+export {
+  buildLivePushdownSql,
+  createDataPeekLiveConnector,
+  createResultRowsConnector,
+  inferVbiSchema,
+  isSafeNumericString,
+  mapSqlTypeToVbiDataType,
+  normalizeRowsForVQuery,
+  queryFieldsToColumnHints
+} from './vbi-connector'
 export type {
+  DataPeekQueryCanceller,
+  DataPeekQueryExecutor,
+  DataPeekQueryExecutorResult,
   VbiColumnHint,
+  VbiDataPeekLiveConnectorHandle,
+  VbiDataPeekLiveConnectorOptions,
   VbiResultRowsConnectorHandle,
   VbiResultRowsConnectorOptions
 } from './vbi-connector'
@@ -23,6 +38,7 @@ export {
   VBI_WHERE_OPERATORS,
   buildInitialVbiChartDsl,
   formatChartTypeLabel,
-  mapLegacyChartTypeToVbi
+  mapLegacyChartTypeToVbi,
+  resolveVbiChartType
 } from './vbi-chart-catalog'
 export type { InitialVbiDslOptions, VbiChartCategory } from './vbi-chart-catalog'

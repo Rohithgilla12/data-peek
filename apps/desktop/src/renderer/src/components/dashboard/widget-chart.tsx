@@ -28,7 +28,7 @@ import {
   type ChartConfig
 } from '@data-peek/ui'
 import { LayoutGridIcon, SpinnerIcon } from '@/components/icons'
-import type { ChartWidgetConfig } from '@shared/index'
+import type { ChartWidgetConfig, QueryField } from '@shared/index'
 import { lazy, Suspense, useMemo, useCallback, useState } from 'react'
 import { seriesColors } from '@/lib/chart-palette'
 import { parseCellDate } from '@/lib/sort-model'
@@ -43,6 +43,7 @@ const LazyVbiVisualExplorer = lazy(() =>
 interface WidgetChartProps {
   config: ChartWidgetConfig
   data: Record<string, unknown>[]
+  fields?: QueryField[]
 }
 
 /**
@@ -94,7 +95,7 @@ function formatValue(value: unknown, type: 'number' | 'date' | 'string'): string
  * @param props.data - Array of data records used as the chart dataset; each record must contain the configured xKey and yKeys.
  * @returns A JSX element containing the rendered chart configured according to `config` and populated with `data`.
  */
-export function WidgetChart({ config, data }: WidgetChartProps) {
+export function WidgetChart({ config, data, fields }: WidgetChartProps) {
   const {
     chartType,
     xKey,
@@ -157,7 +158,7 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
           size="sm"
           className="h-6 gap-1 px-2 text-2xs shadow-xs"
           onClick={() => setIsExplorerOpen(true)}
-          title="Explore with Headless VBI / Pivot Table"
+          title="Explore with interactive charts & pivot table"
           data-testid="widget-chart-vbi-explore"
         >
           <LayoutGridIcon className="size-3" />
@@ -176,9 +177,11 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
         >
           <LazyVbiInlineChart
             rows={data}
+            columns={fields}
             xKey={xKey}
             yKeys={yKeys}
             chartType={vbi.chartType ?? chartType}
+            isLegacyChartType={!vbi.chartType}
             dsl={vbi.dsl}
             minHeight={180}
             className="h-full w-full"
@@ -414,8 +417,8 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
           <DialogHeader>
             <DialogTitle className="text-base">{title || 'Visual Explorer'}</DialogTitle>
             <DialogDescription className="font-sans text-xs">
-              Explore query results across 36+ Canvas charts, Pivot Table, nested AND/OR filters,
-              and visual channel mapping with Headless VBI.
+              Explore query results across interactive charts, pivot tables, filters, and field
+              mappings.
             </DialogDescription>
           </DialogHeader>
           {isExplorerOpen && (
@@ -423,15 +426,18 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
               fallback={
                 <div className="flex h-[560px] items-center justify-center gap-2 text-xs text-muted-foreground">
                   <SpinnerIcon className="size-4 animate-spin text-primary" />
-                  <span>Loading VBI Explorer...</span>
+                  <span>Loading visual builder...</span>
                 </div>
               }
             >
               <LazyVbiVisualExplorer
                 rows={data}
+                columns={fields}
                 initialXKey={xKey}
                 initialYKeys={yKeys}
                 initialChartType={vbi?.chartType ?? chartType}
+                isLegacyChartType={!vbi?.chartType}
+                initialDsl={vbi?.dsl}
                 title={title}
                 height={620}
               />

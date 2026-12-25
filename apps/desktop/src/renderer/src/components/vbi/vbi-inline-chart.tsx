@@ -3,13 +3,16 @@ import { VBI, zVBIChartDSL, type VBIChartBuilder, type VBIChartDSLInput } from '
 import type { VSeed } from '@visactor/vseed'
 import { buildInitialVbiChartDsl } from './vbi-chart-catalog'
 import { VbiChartRenderer } from './vbi-chart-renderer'
-import { createResultRowsConnector } from './vbi-connector'
+import { createResultRowsConnector, type VbiColumnHint } from './vbi-connector'
 
 export interface VbiInlineChartProps {
   rows: Record<string, unknown>[]
+  columns?: readonly VbiColumnHint[]
   xKey?: string
   yKeys?: string[]
   chartType?: string
+  /** Set to `false` when `chartType` is a native VBI chart type rather than a legacy Recharts type. */
+  isLegacyChartType?: boolean
   dsl?: Record<string, unknown>
   minHeight?: number
   className?: string
@@ -26,10 +29,10 @@ export function validateInlineVbiDsl(
   const parsed = zVBIChartDSL.safeParse(candidate)
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]
-    const path = firstIssue?.path?.join('.') || 'dsl'
+    const path = firstIssue?.path?.join('.') || 'config'
     return {
       ok: false,
-      error: `Invalid VBI chart config (${path}): ${firstIssue?.message ?? 'schema validation failed'}`
+      error: `Invalid chart configuration (${path}): ${firstIssue?.message ?? 'validation failed'}`
     }
   }
   return { ok: true, value: candidate as VBIChartDSLInput }
@@ -41,9 +44,11 @@ export function validateInlineVbiDsl(
  */
 export function VbiInlineChart({
   rows,
+  columns,
   xKey,
   yKeys,
   chartType,
+  isLegacyChartType = true,
   dsl,
   minHeight = 200,
   className
@@ -61,7 +66,7 @@ export function VbiInlineChart({
     }
 
     const controller = new AbortController()
-    const connector = createResultRowsConnector(rows)
+    const connector = createResultRowsConnector(rows, { columns })
     const schema = connector.getSchema()
 
     let dslInput: VBIChartDSLInput
@@ -81,7 +86,8 @@ export function VbiInlineChart({
         schema,
         xKey,
         yKeys,
-        chartType
+        chartType,
+        isLegacyChartType
       })
     }
 
@@ -115,11 +121,12 @@ export function VbiInlineChart({
 
     return () => {
       controller.abort()
+      VBI.resources.chart.unregister(builder.getUUID())
       builder.undoManager.destroy()
       builder.doc.destroy()
       void connector.dispose()
     }
-  }, [rows, xKey, yKeys, chartType, dsl])
+  }, [rows, columns, xKey, yKeys, chartType, isLegacyChartType, dsl])
 
   return (
     <VbiChartRenderer

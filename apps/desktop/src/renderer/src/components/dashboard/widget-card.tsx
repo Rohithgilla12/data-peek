@@ -23,7 +23,13 @@ import {
 } from '@data-peek/ui'
 
 import { useDashboardStore } from '@/stores'
-import type { Widget, ChartWidgetConfig, KPIWidgetConfig, TableWidgetConfig } from '@shared/index'
+import type {
+  Widget,
+  ChartWidgetConfig,
+  KPIWidgetConfig,
+  TableWidgetConfig,
+  QueryField
+} from '@shared/index'
 import { WidgetChart } from './widget-chart'
 import { WidgetKPI } from './widget-kpi'
 import { WidgetTable } from './widget-table'
@@ -197,7 +203,7 @@ function WidgetContent({ widget, data, isLoading }: WidgetContentProps) {
 
   switch (widget.config.widgetType) {
     case 'chart':
-      return <ChartWidgetContent widget={widget} data={data.data || []} />
+      return <ChartWidgetContent widget={widget} data={data.data || []} fields={data.fields} />
     case 'kpi':
       return <KPIWidgetContent widget={widget} data={data.data || []} />
     case 'table':
@@ -217,11 +223,19 @@ function WidgetContent({ widget, data, isLoading }: WidgetContentProps) {
  * @param data - Array of record objects provided to the chart as input data.
  * @returns The chart content element, or `null` if the widget is not a chart.
  */
-function ChartWidgetContent({ widget, data }: { widget: Widget; data: Record<string, unknown>[] }) {
+function ChartWidgetContent({
+  widget,
+  data,
+  fields
+}: {
+  widget: Widget
+  data: Record<string, unknown>[]
+  fields?: QueryField[]
+}) {
   if (widget.config.widgetType !== 'chart') return null
   return (
     <div className="h-full w-full">
-      <WidgetChart config={widget.config as ChartWidgetConfig} data={data} />
+      <WidgetChart config={widget.config as ChartWidgetConfig} data={data} fields={fields} />
     </div>
   )
 }

@@ -47,11 +47,19 @@ const LazyVbiVisualExplorer = React.lazy(() =>
 type ChartType = 'bar' | 'line' | 'pie' | 'area'
 
 // Data structure from query results
+interface ChartFieldMeta {
+  name: string
+  dataType?: string
+  dataTypeID?: number
+  type?: string
+}
+
 interface ChartData {
   title?: string
   description?: string
   chartType?: ChartType
   data: Record<string, unknown>[]
+  fields?: readonly ChartFieldMeta[]
   xKey: string
   yKeys: string[]
   colors?: string[]
@@ -227,11 +235,11 @@ export function AIChart({ chartData, className }: AIChartProps) {
               size="sm"
               className="h-7 gap-1 px-2 text-2xs"
               onClick={() => setIsVbiMode((v) => !v)}
-              title="Explore with Headless VBI (36+ Canvas charts & Pivot Table)"
+              title="Pivot & explore results with interactive charts and tables"
               data-testid="ai-chart-vbi-toggle"
             >
               <LayoutGridIcon className="size-3.5" />
-              <span>Pivot / VBI</span>
+              <span>Pivot &amp; Explore</span>
             </Button>
           </div>
         </div>
@@ -275,12 +283,13 @@ export function AIChart({ chartData, className }: AIChartProps) {
             fallback={
               <div className="flex h-[320px] items-center justify-center gap-2 text-xs text-muted-foreground">
                 <SpinnerIcon className="size-4 animate-spin text-primary" />
-                <span>Loading VBI Explorer...</span>
+                <span>Loading visual builder...</span>
               </div>
             }
           >
             <LazyVbiVisualExplorer
               rows={data}
+              columns={chartData.fields}
               initialXKey={xKey}
               initialYKeys={yKeys}
               initialChartType={chartType}
