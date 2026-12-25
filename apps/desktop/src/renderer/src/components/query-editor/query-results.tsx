@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIcon,
   DownloadIcon,
@@ -47,6 +47,7 @@ import { useCapabilities } from '@/hooks/use-capabilities'
 
 import { isExecutableTab, type Tab } from '@/stores/tab-store'
 import { useSettingsStore } from '@/stores/settings-store'
+import { resolveEffectiveMaskedColumns, useMaskingStore } from '@/stores/masking-store'
 import type { TelemetryViewMode } from '@/stores/telemetry-store'
 import type { ConnectionWithStatus } from '@/stores/connection-store'
 import type { DataTableColumn as EditableColumn } from '@/components/editable-data-table'
@@ -59,8 +60,50 @@ import type {
   BenchmarkResult,
   PerformanceAnalysisResult
 } from '@data-peek/shared'
-import type { ExportData, ExportDestination, ExportFormat } from '@/lib/export'
+import {
+  MASKED_PLACEHOLDER,
+  type ExportData,
+  type ExportDestination,
+  type ExportFormat
+} from '@/lib/export'
+import type { VbiColumnHint } from '@/components/vbi/vbi-connector'
 import type { SortScope } from '@/lib/sort-scope'
+
+/**
+ * Replaces masked column values with `MASKED_PLACEHOLDER` before passing rows
+ * to the Visual Explorer so sensitive columns (e.g. email, password, SSN) are
+ * never leaked in charts or pivot tables while masking is active.
+ */
+export function applyColumnMasksToRows(
+  rows: Record<string, unknown>[],
+  maskedColumns: ReadonlySet<string>
+): Record<string, unknown>[] {
+  if (maskedColumns.size === 0 || rows.length === 0) return rows
+  return rows.map((row) => {
+    const maskedRow: Record<string, unknown> = { ...row }
+    for (const column of maskedColumns) {
+      if (column in maskedRow) {
+        maskedRow[column] = MASKED_PLACEHOLDER
+      }
+    }
+    return maskedRow
+  })
+}
+
+/**
+ * Marks masked column hints as text so redacted `[MASKED]` values remain
+ * displayable strings even when the underlying SQL column was numeric or a date.
+ */
+export function applyColumnMasksToFields(
+  columns: readonly VbiColumnHint[] | undefined,
+  maskedColumns: ReadonlySet<string>
+): VbiColumnHint[] | undefined {
+  if (!columns || columns.length === 0) return undefined
+  if (maskedColumns.size === 0) return [...columns]
+  return columns.map((col) =>
+    maskedColumns.has(col.name) ? { name: col.name, dataType: 'text' } : col
+  )
+}
 
 type Percentile = 'avg' | 'p90' | 'p95' | 'p99'
 
@@ -195,7 +238,11 @@ export function QueryResults({
   const tableName = tab.type === 'table-preview' ? tab.tableName : undefined
   const hasResults = !!tabResult || !!tabMultiResult
   const [isVisualizeOpen, setIsVisualizeOpen] = useState(false)
+  const visualizeButtonRef = useRef<HTMLButtonElement>(null)
   const timeMachineEnabled = useSettingsStore((s) => s.timeMachineEnabled)
+  const tabManualMasks = useMaskingStore((s) => s.maskedColumns[tabId])
+  const autoMaskRules = useMaskingStore((s) => s.autoMaskRules)
+  const autoMaskEnabled = useMaskingStore((s) => s.autoMaskEnabled)
   // Boolean selector so the whole results pane doesn't re-render on every
   // Time Machine loading flip — only the view transition matters here.
   const timeMachineViewing = useTimeMachineStore((s) => {
@@ -203,7 +250,7 @@ export function QueryResults({
     return !!st?.snapshot && st.selectedRunId !== null
   })
 
-  const allResultRows = hasResults ? getAllRows() : []
+  const allResultRows = useMemo(() => (hasResults ? getAllRows() : []), [hasResults, getAllRows])
   const canVisualize =
     hasResults && allResultRows.length > 0 && activeStatementResult?.isDataReturning !== false
 
@@ -219,12 +266,50 @@ export function QueryResults({
 
   const activeStatementFields = activeStatementResult?.fields
   const legacyResultColumns = tabResult?.columns
-  const visualizeColumns = useMemo(() => {
+  const rawVisualizeColumns = useMemo(() => {
     if (activeStatementFields && activeStatementFields.length > 0) {
       return activeStatementFields
     }
     return legacyResultColumns
   }, [activeStatementFields, legacyResultColumns])
+
+  const effectiveMaskedColumns = useMemo(() => {
+    if (!canVisualize) return new Set<string>()
+    const columnNames = new Set<string>()
+    if (rawVisualizeColumns) {
+      for (const col of rawVisualizeColumns) {
+        columnNames.add(col.name)
+      }
+    }
+    for (const row of allResultRows) {
+      for (const key of Object.keys(row)) {
+        columnNames.add(key)
+      }
+    }
+    return resolveEffectiveMaskedColumns(
+      tabManualMasks,
+      autoMaskRules,
+      autoMaskEnabled,
+      Array.from(columnNames)
+    )
+  }, [
+    canVisualize,
+    rawVisualizeColumns,
+    allResultRows,
+    tabManualMasks,
+    autoMaskRules,
+    autoMaskEnabled
+  ])
+
+  const visualizeRows = useMemo(
+    () => (isVisualizeOpen ? applyColumnMasksToRows(allResultRows, effectiveMaskedColumns) : []),
+    [isVisualizeOpen, allResultRows, effectiveMaskedColumns]
+  )
+
+  const visualizeColumns = useMemo(
+    () => applyColumnMasksToFields(rawVisualizeColumns, effectiveMaskedColumns),
+    [rawVisualizeColumns, effectiveMaskedColumns]
+  )
 
   const visualizeTitle = tableName
     ? `${tableName} — Visual Explorer`
@@ -541,6 +626,7 @@ export function QueryResults({
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            ref={visualizeButtonRef}
                             variant="outline"
                             size="sm"
                             className="gap-1.5 h-7"
@@ -619,30 +705,42 @@ export function QueryResults({
               )}
 
               <Dialog open={isVisualizeOpen && canVisualize} onOpenChange={setIsVisualizeOpen}>
-                <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
-                  <DialogHeader>
+                <DialogContent
+                  className="flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-6xl sm:max-w-6xl flex-col gap-3 overflow-hidden p-4"
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault()
+                    visualizeButtonRef.current?.focus()
+                  }}
+                >
+                  <DialogHeader className="shrink-0">
                     <DialogTitle className="text-base">{visualizeTitle}</DialogTitle>
                     <DialogDescription className="font-sans text-xs">
                       Explore query results across interactive charts, pivot tables, filters, and
                       field mappings.
+                      {effectiveMaskedColumns.size > 0
+                        ? ` Masked columns (${effectiveMaskedColumns.size}) are redacted as ${MASKED_PLACEHOLDER}.`
+                        : ''}
                     </DialogDescription>
                   </DialogHeader>
                   {isVisualizeOpen && canVisualize && (
-                    <Suspense
-                      fallback={
-                        <div className="flex h-[560px] items-center justify-center gap-2 text-xs text-muted-foreground">
-                          <SpinnerIcon className="size-4 animate-spin text-primary" />
-                          <span>Loading visual builder...</span>
-                        </div>
-                      }
-                    >
-                      <LazyVbiVisualExplorer
-                        rows={allResultRows}
-                        columns={visualizeColumns}
-                        title={tableName ?? tab.title}
-                        height={620}
-                      />
-                    </Suspense>
+                    <div className="min-h-0 flex-1 overflow-auto">
+                      <Suspense
+                        fallback={
+                          <div className="flex h-[min(560px,65vh)] items-center justify-center gap-2 text-xs text-muted-foreground">
+                            <SpinnerIcon className="size-4 animate-spin text-primary" />
+                            <span>Loading visual builder...</span>
+                          </div>
+                        }
+                      >
+                        <LazyVbiVisualExplorer
+                          rows={visualizeRows}
+                          columns={visualizeColumns}
+                          title={tableName ?? tab.title}
+                          height="min(620px, calc(100vh - 9.5rem))"
+                          className="min-h-[300px]"
+                        />
+                      </Suspense>
+                    </div>
                   )}
                 </DialogContent>
               </Dialog>

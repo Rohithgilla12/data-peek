@@ -214,11 +214,14 @@ export class SQLiteAdapter implements DatabaseAdapter {
       }
       const rows = stmt.all() as Record<string, unknown>[]
 
-      // Get column metadata from the statement
+      // Get column metadata from the statement. Expressions without a declared
+      // column type (e.g. SUM(amount), COUNT(*)) report `col.type === null`;
+      // mark them `'unknown'` so downstream consumers can distinguish them from
+      // genuine TEXT columns and infer types from values.
       const columns = stmt.columns()
       const fields: QueryField[] = columns.map((col) => ({
         name: col.name,
-        dataType: normalizeSqliteType(col.type || 'text')
+        dataType: col.type ? normalizeSqliteType(col.type) : 'unknown'
       }))
 
       return {
@@ -264,7 +267,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
             const columns = stmt.columns()
             fields = columns.map((col) => ({
               name: col.name,
-              dataType: normalizeSqliteType(col.type || 'text')
+              dataType: col.type ? normalizeSqliteType(col.type) : 'unknown'
             }))
             rowCount = rows.length
           } else {

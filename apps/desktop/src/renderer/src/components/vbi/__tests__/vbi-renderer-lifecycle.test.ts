@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { VSeed } from '@visactor/vseed'
 
 vi.mock('@visactor/vbi-component/styles.css', () => ({}))
+vi.mock('@/components/sql-editor', () => ({
+  SQLEditor: () => null
+}))
 vi.mock('@visactor/vbi-component/chart-editor', () => ({
   ChartEditor: (props: Record<string, unknown>) =>
     React.createElement('div', {
@@ -27,7 +30,16 @@ import {
   resolveExplorerInitialDsl
 } from '../vbi-visual-explorer'
 import { validateInlineVbiDsl } from '../vbi-inline-chart'
-import { buildSavedVbiConfig, persistWidgetVbiConfig } from '../../dashboard/widget-chart'
+import {
+  buildSavedVbiConfig,
+  persistWidgetVbiConfig,
+  runScopedExplorerMutation
+} from '../../dashboard/widget-chart'
+import { reconcileChartWidgetConfig } from '../../dashboard/edit-widget-dialog'
+import { applyColumnMasksToFields, applyColumnMasksToRows } from '../../query-editor/query-results'
+import { createResultRowsConnector } from '../vbi-connector'
+import { VBI } from '@visactor/vbi'
+import { MASKED_PLACEHOLDER } from '@/lib/export'
 import { useDashboardStore } from '@/stores/dashboard-store'
 import type { ChartWidgetConfig, Widget } from '@shared/index'
 
@@ -497,5 +509,202 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
       consoleErrSpy.mockRestore()
       ;(globalThis as { window?: unknown }).window = prevWindow
     }
+  })
+
+  it('masks sensitive columns before passing rows to Visual Explorer while preserving unmasked measures', async () => {
+    const rawRows = [
+      { region: 'NA', email: 'alice@example.com', salary: 180000, revenue: 500 },
+      { region: 'EU', email: 'bob@example.com', salary: 160000, revenue: 300 }
+    ]
+    const rawFields = [
+      { name: 'region', dataType: 'text' },
+      { name: 'email', dataType: 'text' },
+      { name: 'salary', dataType: 'integer' },
+      { name: 'revenue', dataType: 'numeric' }
+    ]
+    const maskedSet = new Set(['email', 'salary'])
+
+    const maskedRows = applyColumnMasksToRows(rawRows, maskedSet)
+    const maskedFields = applyColumnMasksToFields(rawFields, maskedSet)
+
+    expect(maskedRows).toEqual([
+      { region: 'NA', email: MASKED_PLACEHOLDER, salary: MASKED_PLACEHOLDER, revenue: 500 },
+      { region: 'EU', email: MASKED_PLACEHOLDER, salary: MASKED_PLACEHOLDER, revenue: 300 }
+    ])
+    // Original rows must not be mutated
+    expect(rawRows[0].email).toBe('alice@example.com')
+    expect(maskedFields).toEqual([
+      { name: 'region', dataType: 'text' },
+      { name: 'email', dataType: 'text' },
+      { name: 'salary', dataType: 'text' },
+      { name: 'revenue', dataType: 'numeric' }
+    ])
+
+    const handle = createResultRowsConnector(maskedRows, { columns: maskedFields })
+    try {
+      const connector = await VBI.connectors.get(handle.connectorId)
+      const result = await connector.query({
+        schema: handle.getSchema(),
+        queryDSL: {
+          select: [
+            { field: 'email', alias: 'email' },
+            { field: 'revenue', alias: 'total_rev', aggr: { func: 'sum' } }
+          ],
+          groupBy: ['email']
+        }
+      })
+      expect(result.dataset).toEqual([{ email: MASKED_PLACEHOLDER, total_rev: 800 }])
+      expect(JSON.stringify(result.dataset)).not.toContain('alice@example.com')
+      expect(JSON.stringify(result.dataset)).not.toContain('bob@example.com')
+    } finally {
+      await handle.dispose()
+    }
+  })
+
+  it('reconciles saved VBI settings in EditWidgetDialog on name-only vs data-source/axis/chartType edits', () => {
+    const savedVbi = buildSavedVbiConfig({
+      connectorId: 'ephemeral',
+      chartType: 'pivotTable',
+      dimensions: [{ id: 'd1', field: 'quarter', alias: 'Quarter', encoding: 'row' }],
+      measures: [{ id: 'm1', field: 'revenue', alias: 'Revenue', aggregate: { func: 'sum' } }],
+      version: 0
+    })
+    const existingWidget: Widget = {
+      id: 'w-2',
+      name: 'Quarterly Revenue',
+      dataSource: {
+        type: 'inline',
+        sql: 'SELECT quarter, revenue FROM sales',
+        connectionId: 'conn-1'
+      },
+      config: {
+        widgetType: 'chart',
+        chartType: 'bar',
+        xKey: 'quarter',
+        yKeys: ['revenue'],
+        showLegend: true,
+        showGrid: true,
+        vbi: savedVbi
+      },
+      layout: { x: 0, y: 0, w: 6, h: 4 },
+      createdAt: 1,
+      updatedAt: 1
+    }
+
+    // 1. Name-only edit preserves saved VBI config
+    const nameOnly = reconcileChartWidgetConfig({
+      existingWidget,
+      nextDataSource: { ...existingWidget.dataSource },
+      nextChartType: 'bar',
+      nextXKey: 'quarter',
+      nextYKeys: ['revenue'],
+      keepCustomVisual: true
+    })
+    expect(nameOnly.vbi).toEqual(savedVbi)
+
+    // 2. Changing SQL clears saved VBI so stale columns aren't retained
+    const sqlChanged = reconcileChartWidgetConfig({
+      existingWidget,
+      nextDataSource: {
+        type: 'inline',
+        sql: 'SELECT region, profit FROM margins',
+        connectionId: 'conn-1'
+      },
+      nextChartType: 'bar',
+      nextXKey: 'quarter',
+      nextYKeys: ['revenue'],
+      keepCustomVisual: true
+    })
+    expect(sqlChanged.vbi).toBeUndefined()
+
+    // 3. Changing chartType or axes clears saved VBI
+    const axesChanged = reconcileChartWidgetConfig({
+      existingWidget,
+      nextDataSource: { ...existingWidget.dataSource },
+      nextChartType: 'line',
+      nextXKey: 'region',
+      nextYKeys: ['profit'],
+      keepCustomVisual: true
+    })
+    expect(axesChanged.vbi).toBeUndefined()
+    expect(axesChanged.chartType).toBe('line')
+    expect(axesChanged.xKey).toBe('region')
+    expect(axesChanged.yKeys).toEqual(['profit'])
+
+    // 4. Explicit reset clears saved VBI even when inputs are unchanged
+    const explicitReset = reconcileChartWidgetConfig({
+      existingWidget,
+      nextDataSource: { ...existingWidget.dataSource },
+      nextChartType: 'bar',
+      nextXKey: 'quarter',
+      nextYKeys: ['revenue'],
+      keepCustomVisual: false
+    })
+    expect(explicitReset.vbi).toBeUndefined()
+  })
+
+  it('scopes save and reset completions to their initiating explorer dialog session', async () => {
+    let session = 1
+    let resolveSave!: () => void
+    const onStart = vi.fn()
+    const onSuccess = vi.fn()
+    const onError = vi.fn()
+    const onFinally = vi.fn()
+
+    // 1. Start save in session 1, close & reopen explorer (session -> 2) before save finishes
+    const staleSavePromise = runScopedExplorerMutation({
+      getCurrentSession: () => session,
+      execute: () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve
+        }),
+      onStart,
+      onSuccess,
+      onError,
+      onFinally,
+      fallbackErrorMessage: 'save failed'
+    })
+    expect(onStart).toHaveBeenCalledTimes(1)
+
+    session = 2
+    resolveSave()
+    expect(await staleSavePromise).toBe(false)
+    // Must NOT close session 2, clear its draft, or touch its saving state
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+    expect(onFinally).not.toHaveBeenCalled()
+
+    // 2. Stale reset rejection also must not stamp an error onto session 3
+    let rejectReset!: (err: Error) => void
+    const staleResetPromise = runScopedExplorerMutation({
+      getCurrentSession: () => session,
+      execute: () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectReset = reject
+        }),
+      onStart,
+      onSuccess,
+      onError,
+      onFinally,
+      fallbackErrorMessage: 'reset failed'
+    })
+    session = 3
+    rejectReset(new Error('network blip'))
+    expect(await staleResetPromise).toBe(false)
+    expect(onError).not.toHaveBeenCalled()
+
+    // 3. Current-session completion applies state normally
+    const currentSuccess = await runScopedExplorerMutation({
+      getCurrentSession: () => session,
+      execute: async () => {},
+      onStart,
+      onSuccess,
+      onError,
+      onFinally,
+      fallbackErrorMessage: 'save failed'
+    })
+    expect(currentSuccess).toBe(true)
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+    expect(onFinally).toHaveBeenCalledTimes(1)
   })
 })

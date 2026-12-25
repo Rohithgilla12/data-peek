@@ -30,7 +30,7 @@ import {
 } from '@data-peek/ui'
 import { LayoutGridIcon, SaveIcon, SpinnerIcon, UndoIcon } from '@/components/icons'
 import type { ChartWidgetConfig, QueryField, Widget } from '@shared/index'
-import { lazy, Suspense, useEffect, useMemo, useCallback, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useCallback, useRef, useState } from 'react'
 import { seriesColors } from '@/lib/chart-palette'
 import { parseCellDate } from '@/lib/sort-model'
 
@@ -56,6 +56,36 @@ export function buildSavedVbiConfig(
   return {
     ...(chartType ? { chartType } : {}),
     dsl: persistedDsl
+  }
+}
+
+export async function runScopedExplorerMutation(options: {
+  getCurrentSession: () => number
+  execute: () => Promise<void>
+  onStart: () => void
+  onSuccess: () => void
+  onError: (message: string) => void
+  onFinally: () => void
+  fallbackErrorMessage: string
+}): Promise<boolean> {
+  const initiatingSession = options.getCurrentSession()
+  options.onStart()
+  try {
+    await options.execute()
+    if (options.getCurrentSession() !== initiatingSession) {
+      return false
+    }
+    options.onSuccess()
+    return true
+  } catch (err) {
+    if (options.getCurrentSession() === initiatingSession) {
+      options.onError(err instanceof Error ? err.message : options.fallbackErrorMessage)
+    }
+    return false
+  } finally {
+    if (options.getCurrentSession() === initiatingSession) {
+      options.onFinally()
+    }
   }
 }
 
@@ -148,22 +178,31 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
   const [draftDsl, setDraftDsl] = useState<Record<string, unknown> | null>(null)
   const [isSavingVbi, setIsSavingVbi] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const exploreButtonRef = useRef<HTMLButtonElement>(null)
+  const explorerSessionRef = useRef(0)
 
   useEffect(() => {
     if (data.length === 0) {
+      explorerSessionRef.current += 1
       setIsExplorerOpen(false)
       setDraftDsl(null)
       setSaveError(null)
+      setIsSavingVbi(false)
     }
   }, [data.length])
 
-  const handleExplorerOpenChange = useCallback((open: boolean) => {
-    setIsExplorerOpen(open)
-    if (!open) {
-      setDraftDsl(null)
-      setSaveError(null)
-    }
-  }, [])
+  const handleExplorerOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open && isSavingVbi) return
+      explorerSessionRef.current += 1
+      setIsExplorerOpen(open)
+      if (!open) {
+        setDraftDsl(null)
+        setSaveError(null)
+      }
+    },
+    [isSavingVbi]
+  )
 
   const handleDraftDslChange = useCallback((dsl: unknown) => {
     if (dsl && typeof dsl === 'object') {
@@ -172,34 +211,55 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
   }, [])
 
   const handleSaveToWidget = useCallback(async () => {
-    if (!onSaveVbi || !draftDsl) return
-    setIsSavingVbi(true)
-    setSaveError(null)
-    try {
-      await onSaveVbi(buildSavedVbiConfig(draftDsl))
-      setIsExplorerOpen(false)
-      setDraftDsl(null)
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to save widget visualization')
-    } finally {
-      setIsSavingVbi(false)
-    }
-  }, [onSaveVbi, draftDsl])
+    if (!onSaveVbi || !draftDsl || isSavingVbi) return
+    const payload = buildSavedVbiConfig(draftDsl)
+    await runScopedExplorerMutation({
+      getCurrentSession: () => explorerSessionRef.current,
+      execute: () => onSaveVbi(payload),
+      onStart: () => {
+        setIsSavingVbi(true)
+        setSaveError(null)
+      },
+      onSuccess: () => {
+        explorerSessionRef.current += 1
+        setIsExplorerOpen(false)
+        setDraftDsl(null)
+        setIsSavingVbi(false)
+      },
+      onError: (message) => {
+        setSaveError(message)
+      },
+      onFinally: () => {
+        setIsSavingVbi(false)
+      },
+      fallbackErrorMessage: 'Failed to save widget visualization'
+    })
+  }, [onSaveVbi, draftDsl, isSavingVbi])
 
   const handleResetToStandard = useCallback(async () => {
-    if (!onSaveVbi) return
-    setIsSavingVbi(true)
-    setSaveError(null)
-    try {
-      await onSaveVbi(undefined)
-      setIsExplorerOpen(false)
-      setDraftDsl(null)
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to reset widget chart')
-    } finally {
-      setIsSavingVbi(false)
-    }
-  }, [onSaveVbi])
+    if (!onSaveVbi || isSavingVbi) return
+    await runScopedExplorerMutation({
+      getCurrentSession: () => explorerSessionRef.current,
+      execute: () => onSaveVbi(undefined),
+      onStart: () => {
+        setIsSavingVbi(true)
+        setSaveError(null)
+      },
+      onSuccess: () => {
+        explorerSessionRef.current += 1
+        setIsExplorerOpen(false)
+        setDraftDsl(null)
+        setIsSavingVbi(false)
+      },
+      onError: (message) => {
+        setSaveError(message)
+      },
+      onFinally: () => {
+        setIsSavingVbi(false)
+      },
+      fallbackErrorMessage: 'Failed to reset widget chart'
+    })
+  }, [onSaveVbi, isSavingVbi])
   const colors = useMemo(
     () => seriesColors(Math.max(yKeys.length, data.length), suppliedColors),
     [yKeys.length, data.length, suppliedColors]
@@ -246,11 +306,12 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
     <div className="group relative h-full w-full min-h-0">
       <div className="absolute right-1 top-1 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <Button
+          ref={exploreButtonRef}
           type="button"
           variant="secondary"
           size="sm"
           className="h-6 gap-1 px-2 text-2xs shadow-xs"
-          onClick={() => setIsExplorerOpen(true)}
+          onClick={() => handleExplorerOpenChange(true)}
           title="Explore with interactive charts & pivot table"
           data-testid="widget-chart-vbi-explore"
         >
@@ -506,8 +567,14 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
       )}
 
       <Dialog open={isExplorerOpen} onOpenChange={handleExplorerOpenChange}>
-        <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
-          <DialogHeader>
+        <DialogContent
+          className="flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-6xl sm:max-w-6xl flex-col gap-3 overflow-hidden p-4"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            exploreButtonRef.current?.focus()
+          }}
+        >
+          <DialogHeader className="shrink-0">
             <DialogTitle className="text-base">{title || 'Visual Explorer'}</DialogTitle>
             <DialogDescription className="font-sans text-xs">
               Explore query results across interactive charts, pivot tables, filters, and field
@@ -515,35 +582,38 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
             </DialogDescription>
           </DialogHeader>
           {isExplorerOpen && (
-            <Suspense
-              fallback={
-                <div className="flex h-[560px] items-center justify-center gap-2 text-xs text-muted-foreground">
-                  <SpinnerIcon className="size-4 animate-spin text-primary" />
-                  <span>Loading visual builder...</span>
-                </div>
-              }
-            >
-              <LazyVbiVisualExplorer
-                rows={data}
-                columns={fields}
-                initialXKey={xKey}
-                initialYKeys={yKeys}
-                initialChartType={vbi?.chartType ?? chartType}
-                isLegacyChartType={!vbi?.chartType}
-                initialDsl={vbi?.dsl}
-                title={title}
-                height={580}
-                onDslChange={onSaveVbi ? handleDraftDslChange : undefined}
-              />
-            </Suspense>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Suspense
+                fallback={
+                  <div className="flex h-[min(560px,60vh)] items-center justify-center gap-2 text-xs text-muted-foreground">
+                    <SpinnerIcon className="size-4 animate-spin text-primary" />
+                    <span>Loading visual builder...</span>
+                  </div>
+                }
+              >
+                <LazyVbiVisualExplorer
+                  rows={data}
+                  columns={fields}
+                  initialXKey={xKey}
+                  initialYKeys={yKeys}
+                  initialChartType={vbi?.chartType ?? chartType}
+                  isLegacyChartType={!vbi?.chartType}
+                  initialDsl={vbi?.dsl}
+                  title={title}
+                  height="min(580px, calc(100vh - 13rem))"
+                  className="min-h-[300px]"
+                  onDslChange={onSaveVbi ? handleDraftDslChange : undefined}
+                />
+              </Suspense>
+            </div>
           )}
           {saveError && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+            <div className="shrink-0 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
               <span className="font-sans">{saveError}</span>
             </div>
           )}
           {onSaveVbi && (
-            <DialogFooter className="flex items-center gap-2 sm:justify-between">
+            <DialogFooter className="shrink-0 flex items-center gap-2 sm:justify-between">
               <div>
                 {vbi && (
                   <Button

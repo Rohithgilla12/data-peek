@@ -135,10 +135,28 @@ describe('SQLiteAdapter', () => {
       expect(result.rows[0].age).toBeNull()
     })
 
-    it('should handle aggregate functions', async () => {
-      const result = await adapter.query(testConfig, 'SELECT COUNT(*) as count FROM users')
+    it('should handle aggregate functions and mark untyped expressions as unknown', async () => {
+      const result = await adapter.query(
+        testConfig,
+        'SELECT u.name, SUM(o.total) AS sum_total, COUNT(*) AS order_count FROM users u JOIN orders o ON u.id = o.user_id GROUP BY u.name'
+      )
 
-      expect(result.rows[0].count).toBe(3)
+      expect(result.rows.length).toBeGreaterThan(0)
+      expect(result.fields).toContainEqual(
+        expect.objectContaining({ name: 'name', dataType: 'text' })
+      )
+      expect(result.fields).toContainEqual(
+        expect.objectContaining({ name: 'sum_total', dataType: 'unknown' })
+      )
+      expect(result.fields).toContainEqual(
+        expect.objectContaining({ name: 'order_count', dataType: 'unknown' })
+      )
+
+      const multi = await adapter.queryMultiple(testConfig, 'SELECT COUNT(*) AS count FROM users')
+      expect(multi.results[0].rows[0].count).toBe(3)
+      expect(multi.results[0].fields).toContainEqual(
+        expect.objectContaining({ name: 'count', dataType: 'unknown' })
+      )
     })
 
     it('should handle JOINs', async () => {

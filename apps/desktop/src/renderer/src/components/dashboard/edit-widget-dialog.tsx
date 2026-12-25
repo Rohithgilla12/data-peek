@@ -39,6 +39,59 @@ import type {
 } from '@shared/index'
 import { WIDGET_TYPES, CHART_TYPES, KPI_FORMATS } from './add-widget-dialog-reducer'
 
+export function hasWidgetDataSourceChanged(
+  existing: WidgetDataSource,
+  next: WidgetDataSource
+): boolean {
+  if (existing.type !== next.type || existing.connectionId !== next.connectionId) {
+    return true
+  }
+  if (next.type === 'saved-query') {
+    return (existing.savedQueryId || '') !== (next.savedQueryId || '')
+  }
+  return (existing.sql || '').trim() !== (next.sql || '').trim()
+}
+
+export function reconcileChartWidgetConfig(params: {
+  existingWidget: Widget
+  nextDataSource: WidgetDataSource
+  nextChartType: ChartWidgetType
+  nextXKey: string
+  nextYKeys: string[]
+  keepCustomVisual: boolean
+}): ChartWidgetConfig {
+  const { existingWidget, nextDataSource, nextChartType, nextXKey, nextYKeys, keepCustomVisual } =
+    params
+  const existingChartConfig =
+    existingWidget.config.widgetType === 'chart'
+      ? (existingWidget.config as ChartWidgetConfig)
+      : undefined
+
+  const dataSourceChanged = hasWidgetDataSourceChanged(existingWidget.dataSource, nextDataSource)
+  const chartInputsChanged =
+    !existingChartConfig ||
+    existingChartConfig.chartType !== nextChartType ||
+    existingChartConfig.xKey !== nextXKey ||
+    existingChartConfig.yKeys.length !== nextYKeys.length ||
+    existingChartConfig.yKeys.some((key, index) => key !== nextYKeys[index])
+
+  const shouldPreserveVbi =
+    keepCustomVisual && !!existingChartConfig?.vbi && !dataSourceChanged && !chartInputsChanged
+
+  return {
+    widgetType: 'chart',
+    chartType: nextChartType,
+    xKey: nextXKey,
+    yKeys: nextYKeys,
+    showLegend: existingChartConfig?.showLegend ?? true,
+    showGrid: existingChartConfig?.showGrid ?? true,
+    ...(existingChartConfig?.colors ? { colors: existingChartConfig.colors } : {}),
+    ...(existingChartConfig?.title ? { title: existingChartConfig.title } : {}),
+    ...(existingChartConfig?.description ? { description: existingChartConfig.description } : {}),
+    ...(shouldPreserveVbi && existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
+  }
+}
+
 interface EditWidgetDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -195,22 +248,14 @@ export function EditWidgetDialog({
       let config: ChartWidgetConfig | KPIWidgetConfig | TableWidgetConfig
 
       if (widgetType === 'chart') {
-        const existingChartConfig =
-          widget.config.widgetType === 'chart' ? (widget.config as ChartWidgetConfig) : undefined
-        config = {
-          widgetType: 'chart',
-          chartType,
-          xKey,
-          yKeys: yKeys.split(',').map((k) => k.trim()),
-          showLegend: existingChartConfig?.showLegend ?? true,
-          showGrid: existingChartConfig?.showGrid ?? true,
-          ...(existingChartConfig?.colors ? { colors: existingChartConfig.colors } : {}),
-          ...(existingChartConfig?.title ? { title: existingChartConfig.title } : {}),
-          ...(existingChartConfig?.description
-            ? { description: existingChartConfig.description }
-            : {}),
-          ...(keepCustomVisual && existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
-        }
+        config = reconcileChartWidgetConfig({
+          existingWidget: widget,
+          nextDataSource: dataSource,
+          nextChartType: chartType,
+          nextXKey: xKey,
+          nextYKeys: yKeys.split(',').map((k) => k.trim()),
+          keepCustomVisual
+        })
       } else if (widgetType === 'kpi') {
         config = {
           widgetType: 'kpi',
@@ -250,10 +295,15 @@ export function EditWidgetDialog({
   }
 
   const columns = previewData && previewData.length > 0 ? Object.keys(previewData[0]) : []
-  const isCustomVisualActive =
-    keepCustomVisual &&
-    widget.config.widgetType === 'chart' &&
-    !!(widget.config as ChartWidgetConfig).vbi
+  const existingHasVbi =
+    widget.config.widgetType === 'chart' && !!(widget.config as ChartWidgetConfig).vbi
+  const currentDataSource: WidgetDataSource = {
+    type: sourceType,
+    connectionId,
+    ...(sourceType === 'saved-query' ? { savedQueryId: selectedQueryId } : { sql: inlineSql })
+  }
+  const dataSourceChanged = hasWidgetDataSourceChanged(widget.dataSource, currentDataSource)
+  const isCustomVisualActive = keepCustomVisual && existingHasVbi && !dataSourceChanged
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -441,6 +491,14 @@ export function EditWidgetDialog({
                     <UndoIcon className="size-3.5" />
                     Reset to Standard
                   </Button>
+                </div>
+              )}
+              {keepCustomVisual && existingHasVbi && dataSourceChanged && (
+                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="font-sans text-muted-foreground">
+                    Data source changed — saved Visual Explorer settings will be cleared on save so
+                    the chart matches the updated query.
+                  </span>
                 </div>
               )}
               <div className="space-y-2">

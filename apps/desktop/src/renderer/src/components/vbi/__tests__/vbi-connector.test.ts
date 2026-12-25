@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, vi } from 'vitest'
 import { VBI } from '@visactor/vbi'
-import type { ConnectionConfig, QueryField } from '@shared/index'
+import type { ConnectionConfig, IpcResponse, QueryField } from '@shared/index'
 import {
   buildLivePushdownSql,
   createDataPeekLiveConnector,
@@ -10,9 +10,13 @@ import {
   mapSqlTypeToVbiDataType,
   normalizeRowsForVQuery,
   queryFieldsToColumnHints,
+  READ_ONLY_LIVE_MAX_ROWS,
+  VbiTruncatedResultError,
+  type DataPeekQueryExecutorResult,
   type VbiDataPeekLiveConnectorHandle,
   type VbiResultRowsConnectorHandle
 } from '../vbi-connector'
+import { buildInitialVbiChartDsl } from '../vbi-chart-catalog'
 
 const PG_CONNECTION: ConnectionConfig = {
   id: 'conn-pg-1',
@@ -703,6 +707,350 @@ describe('vbi-connector', () => {
       ).rejects.toThrow('user cancelled')
 
       expect(cancelQuery).toHaveBeenCalledTimes(1)
+    })
+
+    it('preserves row value inference for SQLite unknown expression types while retaining genuine text hints', () => {
+      const sqliteFields: QueryField[] = [
+        { name: 'region', dataType: 'text' },
+        { name: 'code', dataType: 'text' },
+        { name: 'total', dataType: 'unknown' }
+      ]
+      const rows: Record<string, unknown>[] = [
+        { region: 'NA', code: '100', total: 10 },
+        { region: 'EU', code: '200', total: 20 }
+      ]
+
+      expect(mapSqlTypeToVbiDataType('unknown')).toBeNull()
+      const schema = inferVbiSchema(rows, queryFieldsToColumnHints(sqliteFields))
+      expect(schema).toEqual([
+        { name: 'region', type: 'string' },
+        { name: 'code', type: 'string' },
+        { name: 'total', type: 'number' }
+      ])
+
+      const initialDsl = buildInitialVbiChartDsl({
+        connectorId: 'sqlite-expr-test',
+        schema,
+        xKey: 'region',
+        yKeys: ['total'],
+        chartType: 'bar'
+      })
+      const measures = initialDsl.measures as Array<{ field: string; aggregate?: { func: string } }>
+      expect(measures[0]?.field).toBe('total')
+      expect(measures[0]?.aggregate?.func).toBe('sum')
+    })
+
+    it('preserves unsafe integer identifiers losslessly even when native bigint metadata is supplied', async () => {
+      const pgFields: QueryField[] = [
+        { name: 'snowflake_id', dataType: 'bigint', dataTypeID: 20 },
+        { name: 'bigint_primitive_id', dataType: 'bigint', dataTypeID: 20 },
+        { name: 'revenue', dataType: 'bigint', dataTypeID: 20 }
+      ]
+      const rows: Record<string, unknown>[] = [
+        {
+          snowflake_id: '7234567890123456789',
+          bigint_primitive_id: 7234567890123456789n,
+          revenue: '100'
+        },
+        {
+          snowflake_id: '7234567890123456790',
+          bigint_primitive_id: 7234567890123456790n,
+          revenue: '250'
+        }
+      ]
+
+      const hints = queryFieldsToColumnHints(pgFields)
+      const schema = inferVbiSchema(rows, hints)
+      expect(schema).toEqual([
+        { name: 'snowflake_id', type: 'string' },
+        { name: 'bigint_primitive_id', type: 'string' },
+        { name: 'revenue', type: 'number' }
+      ])
+
+      const normalized = normalizeRowsForVQuery(rows, schema)
+      expect(normalized[0].snowflake_id).toBe('7234567890123456789')
+      expect(normalized[1].snowflake_id).toBe('7234567890123456790')
+      expect(normalized[0].snowflake_id).not.toBe(normalized[1].snowflake_id)
+      expect(normalized[0].revenue).toBe(100)
+
+      const handle = createResultRowsConnector(rows, { columns: hints })
+      handles.push(handle)
+      const connector = await VBI.connectors.get(handle.connectorId)
+      const grouped = await connector.query({
+        schema: handle.getSchema(),
+        queryDSL: {
+          select: [
+            { field: 'snowflake_id', alias: 'snowflake_id' },
+            { field: 'revenue', alias: 'total', aggr: { func: 'sum' } }
+          ],
+          groupBy: ['snowflake_id'],
+          orderBy: [{ field: 'snowflake_id', order: 'asc' }]
+        }
+      })
+      expect(grouped.dataset).toEqual([
+        { snowflake_id: '7234567890123456789', total: 100 },
+        { snowflake_id: '7234567890123456790', total: 250 }
+      ])
+    })
+
+    it('rejects truncated base-query and pushdown results instead of returning partial aggregates', async () => {
+      const cappedRows = Array.from({ length: READ_ONLY_LIVE_MAX_ROWS }, (_, i) => ({
+        region: 'NA',
+        amount: 1,
+        idx: i
+      }))
+
+      // 1. PostgreSQL hybrid base query truncated (rowCount > rows.length)
+      const pgHandle = createDataPeekLiveConnector({
+        connection: PG_CONNECTION,
+        baseSql: 'SELECT region, amount FROM orders',
+        executeQuery: vi.fn(async () => ({
+          success: true,
+          data: {
+            rows: cappedRows,
+            rowCount: READ_ONLY_LIVE_MAX_ROWS + 1,
+            fields: [
+              { name: 'region', dataType: 'text', dataTypeID: 25 },
+              { name: 'amount', dataType: 'integer', dataTypeID: 23 }
+            ]
+          }
+        }))
+      })
+      handles.push(pgHandle)
+      const pgConnector = await VBI.connectors.get(pgHandle.connectorId)
+      await expect(pgConnector.discoverSchema()).rejects.toThrow(VbiTruncatedResultError)
+
+      // 2. MySQL pushdown grouped result truncated (>500 groups) in 'auto' mode must NOT fall back silently
+      const mysqlExec = vi.fn(async (_conn: ConnectionConfig, sql: string) => {
+        if (sql.includes('LIMIT 1')) {
+          return {
+            success: true,
+            data: {
+              rows: [{ region: 'R0', amount: 1 }],
+              rowCount: 1,
+              fields: [
+                { name: 'region', dataType: 'varchar' },
+                { name: 'amount', dataType: 'int' }
+              ]
+            }
+          }
+        }
+        return {
+          success: true,
+          data: {
+            rows: cappedRows,
+            rowCount: READ_ONLY_LIVE_MAX_ROWS + 25
+          }
+        }
+      })
+      const mysqlHandle = createDataPeekLiveConnector({
+        connection: MYSQL_CONNECTION,
+        baseSql: 'SELECT region, amount FROM orders',
+        executeQuery: mysqlExec
+      })
+      handles.push(mysqlHandle)
+      const mysqlConnector = await VBI.connectors.get(mysqlHandle.connectorId)
+      const mysqlSchema = await mysqlConnector.discoverSchema()
+      await expect(
+        mysqlConnector.query({
+          schema: mysqlSchema,
+          queryDSL: {
+            select: [
+              { field: 'region', alias: 'region' },
+              { field: 'amount', alias: 'total', aggr: { func: 'sum' } }
+            ],
+            groupBy: ['region']
+          }
+        })
+      ).rejects.toThrow(VbiTruncatedResultError)
+      // Probe (1) + pushdown (1); must NOT execute a 3rd hybrid fallback query
+      expect(mysqlExec).toHaveBeenCalledTimes(2)
+
+      // 3. ClickHouse read-only hybrid query hitting MCP_MAX_ROWS cap with rowCount === 500
+      const chConnection: ConnectionConfig = {
+        ...PG_CONNECTION,
+        id: 'conn-ch-1',
+        name: 'Local ClickHouse',
+        dbType: 'clickhouse'
+      }
+      const chHandle = createDataPeekLiveConnector({
+        connection: chConnection,
+        baseSql: 'SELECT region, amount FROM events',
+        executeQuery: vi.fn(async () => ({
+          success: true,
+          data: {
+            rows: cappedRows,
+            rowCount: READ_ONLY_LIVE_MAX_ROWS,
+            fields: [
+              { name: 'region', dataType: 'String' },
+              { name: 'amount', dataType: 'Int64' }
+            ]
+          }
+        }))
+      })
+      handles.push(chHandle)
+      const chConnector = await VBI.connectors.get(chHandle.connectorId)
+      await expect(chConnector.discoverSchema()).rejects.toThrow(VbiTruncatedResultError)
+    })
+
+    it('discards stale fetch completions, stale fetch failures, and stale schema probes superseded by invalidate()', async () => {
+      let resolveFetchA!: (value: unknown) => void
+      let resolveFetchB!: (value: unknown) => void
+      let call = 0
+
+      const executeQuery = vi.fn(
+        () =>
+          new Promise<{
+            success: boolean
+            data: { rows: Record<string, unknown>[]; fields: QueryField[]; rowCount: number }
+          }>((resolve) => {
+            call += 1
+            if (call === 1) {
+              resolveFetchA = resolve as (value: unknown) => void
+            } else {
+              resolveFetchB = resolve as (value: unknown) => void
+            }
+          })
+      )
+
+      const handle = createDataPeekLiveConnector({
+        connection: PG_CONNECTION,
+        baseSql: 'SELECT region, revenue FROM orders',
+        executeQuery
+      })
+      handles.push(handle)
+      const connector = await VBI.connectors.get(handle.connectorId)
+      const queryDSL = {
+        select: [
+          { field: 'region', alias: 'region' },
+          { field: 'revenue', alias: 'sum_rev', aggr: { func: 'sum' as const } }
+        ],
+        groupBy: ['region']
+      }
+      const knownSchema = [
+        { name: 'region', type: 'string' as const },
+        { name: 'revenue', type: 'number' as const }
+      ]
+
+      // 1. Start Fetch A, invalidate, then start Fetch B
+      const promiseA = connector.query({ schema: knownSchema, queryDSL })
+      handle.invalidate()
+      const promiseB = connector.query({ schema: knownSchema, queryDSL })
+
+      // 2. Fetch B completes first with refreshed rows
+      resolveFetchB({
+        success: true,
+        data: {
+          rows: [{ region: 'APAC', revenue: '999' }],
+          rowCount: 1,
+          fields: [
+            { name: 'region', dataType: 'text', dataTypeID: 25 },
+            { name: 'revenue', dataType: 'numeric', dataTypeID: 1700 }
+          ]
+        }
+      })
+      expect((await promiseB).dataset).toEqual([{ region: 'APAC', sum_rev: 999 }])
+
+      // 3. Stale Fetch A completes AFTER Fetch B — must NOT overwrite cached rows
+      resolveFetchA({
+        success: true,
+        data: {
+          rows: [{ region: 'OLD', revenue: '1' }],
+          rowCount: 1,
+          fields: [
+            { name: 'region', dataType: 'text', dataTypeID: 25 },
+            { name: 'revenue', dataType: 'numeric', dataTypeID: 1700 }
+          ]
+        }
+      })
+      expect((await promiseA).dataset).toEqual([{ region: 'APAC', sum_rev: 999 }])
+
+      // 4. Subsequent query must still read Fetch B's refreshed dataset
+      const afterStale = await connector.query({ schema: knownSchema, queryDSL })
+      expect(afterStale.dataset).toEqual([{ region: 'APAC', sum_rev: 999 }])
+      expect(executeQuery).toHaveBeenCalledTimes(2)
+
+      // 5. Stale rejection must NOT clear the active generation's promise
+      let rejectOld!: (err: Error) => void
+      let resolveNew!: (val: IpcResponse<DataPeekQueryExecutorResult>) => void
+      let errCall = 0
+      const errHandle = createDataPeekLiveConnector({
+        connection: PG_CONNECTION,
+        baseSql: 'SELECT region, revenue FROM orders',
+        executeQuery: vi.fn(
+          () =>
+            new Promise<IpcResponse<DataPeekQueryExecutorResult>>((resolve, reject) => {
+              errCall += 1
+              if (errCall === 1) rejectOld = reject
+              else resolveNew = resolve
+            })
+        )
+      })
+      handles.push(errHandle)
+      const errConnector = await VBI.connectors.get(errHandle.connectorId)
+      const failingOld = errConnector.query({ schema: knownSchema, queryDSL })
+      errHandle.invalidate()
+      const succeedingNew = errConnector.query({ schema: knownSchema, queryDSL })
+
+      rejectOld(new Error('old query failed'))
+      await expect(failingOld).rejects.toThrow('old query failed')
+
+      resolveNew({
+        success: true,
+        data: {
+          rows: [{ region: 'EU', revenue: '42' }],
+          rowCount: 1,
+          fields: [
+            { name: 'region', dataType: 'text', dataTypeID: 25 },
+            { name: 'revenue', dataType: 'numeric', dataTypeID: 1700 }
+          ]
+        }
+      })
+      expect((await succeedingNew).dataset).toEqual([{ region: 'EU', sum_rev: 42 }])
+
+      // 6. Stale schema probe superseded by invalidate() must not write stale schema
+      let resolveProbe1!: (val: IpcResponse<DataPeekQueryExecutorResult>) => void
+      let resolveProbe2!: (val: IpcResponse<DataPeekQueryExecutorResult>) => void
+      let probeCall = 0
+      const probeHandle = createDataPeekLiveConnector({
+        connection: MYSQL_CONNECTION,
+        baseSql: 'SELECT * FROM sales',
+        strategy: 'sql',
+        executeQuery: vi.fn(
+          () =>
+            new Promise<IpcResponse<DataPeekQueryExecutorResult>>((resolve) => {
+              probeCall += 1
+              if (probeCall === 1) resolveProbe1 = resolve
+              else resolveProbe2 = resolve
+            })
+        )
+      })
+      handles.push(probeHandle)
+      const probeConnector = await VBI.connectors.get(probeHandle.connectorId)
+      const probe1 = probeConnector.discoverSchema()
+      probeHandle.invalidate()
+      const probe2 = probeConnector.discoverSchema()
+
+      resolveProbe2({
+        success: true,
+        data: {
+          rows: [{ fresh_col: 1 }],
+          rowCount: 1,
+          fields: [{ name: 'fresh_col', dataType: 'int' }]
+        }
+      })
+      expect(await probe2).toEqual([{ name: 'fresh_col', type: 'number' }])
+
+      resolveProbe1({
+        success: true,
+        data: {
+          rows: [{ stale_col: 'old' }],
+          rowCount: 1,
+          fields: [{ name: 'stale_col', dataType: 'varchar' }]
+        }
+      })
+      expect(await probe1).toEqual([{ name: 'fresh_col', type: 'number' }])
+      expect(probeHandle.getSchema()).toEqual([{ name: 'fresh_col', type: 'number' }])
     })
   })
 })

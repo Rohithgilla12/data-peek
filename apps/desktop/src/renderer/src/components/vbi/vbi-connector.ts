@@ -46,8 +46,23 @@ export interface VbiResultRowsConnectorHandle {
 export interface DataPeekQueryExecutorResult {
   rows: Record<string, unknown>[]
   fields?: QueryField[]
-  rowCount?: number
+  rowCount?: number | null
+  truncated?: boolean
   durationMs?: number
+}
+
+/** Row cap applied by Data-Peek's read-only IPC guard (`MCP_MAX_ROWS`). */
+export const READ_ONLY_LIVE_MAX_ROWS = 500
+
+/**
+ * Thrown when a live database query response was truncated by Data-Peek's read-only row cap,
+ * preventing VBI from computing misleading aggregates over a partial dataset.
+ */
+export class VbiTruncatedResultError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'VbiTruncatedResultError'
+  }
 }
 
 export type DataPeekQueryExecutor = (
@@ -158,7 +173,14 @@ export function mapSqlTypeToVbiDataType(sqlType?: string, dataTypeID?: number): 
     }
   }
 
-  if (!resolved) return null
+  if (
+    !resolved ||
+    resolved === 'unknown' ||
+    resolved.startsWith('unknown(') ||
+    resolved.startsWith('type_')
+  ) {
+    return null
+  }
 
   const unwrapped = unwrapSqlTypeWrappers(resolved).toLowerCase()
 
@@ -240,6 +262,32 @@ export function isSafeNumericString(trimmed: string): boolean {
   return true
 }
 
+const STRICT_INTEGER_STRING_RE = /^-?(?:0|[1-9]\d*)$/
+
+function isUnsafeIntegerValue(value: unknown): boolean {
+  if (typeof value === 'bigint') {
+    return value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (STRICT_INTEGER_STRING_RE.test(trimmed)) {
+      return !isSafeNumericString(trimmed)
+    }
+  }
+  return false
+}
+
+function hasUnsafeIntegerValue(rows: Record<string, unknown>[], columnName: string): boolean {
+  for (const row of rows) {
+    const value = row[columnName]
+    if (value === null || value === undefined || value === '') continue
+    if (isUnsafeIntegerValue(value)) {
+      return true
+    }
+  }
+  return false
+}
+
 function inferColumnTypeFromRows(rows: Record<string, unknown>[], columnName: string): DataType {
   let seenNumber = false
   let seenDate = false
@@ -255,6 +303,7 @@ function inferColumnTypeFromRows(rows: Record<string, unknown>[], columnName: st
       continue
     }
     if (typeof value === 'bigint') {
+      if (isUnsafeIntegerValue(value)) return 'string'
       seenNumber = true
       continue
     }
@@ -317,6 +366,11 @@ export function inferVbiSchema(
     const hint = hintMap.get(name)
     const hinted = mapSqlTypeToVbiDataType(hint?.dataType ?? hint?.type, hint?.dataTypeID)
     if (hinted) {
+      // Preserve unsafe >53-bit integer identifiers (e.g. Postgres bigint Snowflake IDs)
+      // as lossless strings rather than coercing them through IEEE-754 Number().
+      if (hinted === 'number' && hasUnsafeIntegerValue(rows, name)) {
+        return { name, type: 'string' }
+      }
       return { name, type: hinted }
     }
     return { name, type: inferColumnTypeFromRows(rows, name) }
@@ -677,11 +731,13 @@ export function createDataPeekLiveConnector(
     rows: Record<string, unknown>[]
     schema: DatasetColumn[]
   }> | null = null
+  let fetchGeneration = 0
   let disposed = false
 
   const runLiveSql = async (
     sql: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    runOptions?: { allowTruncation?: boolean }
   ): Promise<DataPeekQueryExecutorResult> => {
     signal?.throwIfAborted()
     if (disposed) {
@@ -700,7 +756,33 @@ export function createDataPeekLiveConnector(
       if (!response.success || !response.data) {
         throw new Error(response.error || 'Live VBI database query failed')
       }
-      return response.data
+      const data = response.data
+      if (!runOptions?.allowTruncation) {
+        const rows = data.rows ?? []
+        const reportedCount = typeof data.rowCount === 'number' ? data.rowCount : null
+        // ClickHouse's read-only guard uses `result_overflow_mode = 'break'` at
+        // `MCP_MAX_ROWS`, so hitting the cap can stop early with `rowCount === rows.length`.
+        const clickhouseHitCap =
+          readOnly &&
+          connection.dbType === 'clickhouse' &&
+          rows.length >= READ_ONLY_LIVE_MAX_ROWS &&
+          (reportedCount === null || reportedCount >= READ_ONLY_LIVE_MAX_ROWS)
+
+        if (
+          data.truncated === true ||
+          (reportedCount !== null && reportedCount > rows.length) ||
+          clickhouseHitCap
+        ) {
+          const totalNote =
+            reportedCount !== null && reportedCount > rows.length
+              ? ` (total ${reportedCount} rows)`
+              : ''
+          throw new VbiTruncatedResultError(
+            `Live VBI query result was truncated at ${rows.length} rows${totalNote}; narrow or pre-aggregate the base SQL query to avoid partial totals`
+          )
+        }
+      }
+      return data
     } finally {
       signal?.removeEventListener('abort', onAbort)
     }
@@ -710,29 +792,39 @@ export function createDataPeekLiveConnector(
     signal?: AbortSignal
   ): Promise<{ rows: Record<string, unknown>[]; schema: DatasetColumn[] }> => {
     signal?.throwIfAborted()
+    if (disposed) {
+      return { rows: [], schema: [] }
+    }
     if (!baseFetchPromise) {
+      const generation = fetchGeneration
       baseFetchPromise = runLiveSql(cleanBaseSql, signal)
         .then((result) => {
+          if (disposed) {
+            return { rows: [], schema: [] }
+          }
+          if (generation !== fetchGeneration) {
+            return ensureHybridDataset(signal)
+          }
           const rows = result.rows ?? []
           const hints = result.fields?.length
             ? queryFieldsToColumnHints(result.fields)
             : options.fields
           const schema = inferVbiSchema(rows, hints)
           cachedSchema = schema
-          if (!disposed) {
-            if (cachedRowsHandle) {
-              cachedRowsHandle.updateRows(rows, hints)
-            } else {
-              cachedRowsHandle = createResultRowsConnector(rows, {
-                connectorId: `${connectorId}__mem`,
-                columns: hints
-              })
-            }
+          if (cachedRowsHandle) {
+            cachedRowsHandle.updateRows(rows, hints)
+          } else {
+            cachedRowsHandle = createResultRowsConnector(rows, {
+              connectorId: `${connectorId}__mem`,
+              columns: hints
+            })
           }
           return { rows, schema }
         })
         .catch((err) => {
-          baseFetchPromise = null
+          if (generation === fetchGeneration) {
+            baseFetchPromise = null
+          }
           throw err
         })
     }
@@ -752,13 +844,19 @@ export function createDataPeekLiveConnector(
         connection.dbType === 'mssql'
           ? `SELECT TOP 1 * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS}`
           : `SELECT * FROM (${cleanBaseSql}) AS ${LIVE_CTE_ALIAS} LIMIT 1`
+      const generation = fetchGeneration
       try {
-        const result = await runLiveSql(probeSql)
+        const result = await runLiveSql(probeSql, undefined, { allowTruncation: true })
+        if (disposed) return []
+        if (generation !== fetchGeneration) {
+          return discoverSchema()
+        }
         const hints = result.fields?.length
           ? queryFieldsToColumnHints(result.fields)
           : options.fields
-        cachedSchema = inferVbiSchema(result.rows ?? [], hints)
-        return cachedSchema
+        const schema = inferVbiSchema(result.rows ?? [], hints)
+        cachedSchema = schema
+        return schema
       } catch (err) {
         if (strategy === 'sql') {
           throw err
@@ -796,7 +894,7 @@ export function createDataPeekLiveConnector(
               dataset: normalizeQueryOutput(typedDSL, (liveResult.rows ?? []) as TidyDatum[])
             }
           } catch (err) {
-            if (strategy === 'sql' || signal?.aborted) {
+            if (strategy === 'sql' || signal?.aborted || err instanceof VbiTruncatedResultError) {
               throw err
             }
             // In 'auto' mode, fall back cleanly to hybrid Data-Peek fetch + in-memory VQuery
@@ -827,6 +925,7 @@ export function createDataPeekLiveConnector(
     dbType: connection.dbType,
     getSchema: () => cachedSchema,
     invalidate: () => {
+      fetchGeneration += 1
       baseFetchPromise = null
       if (!options.fields) {
         cachedSchema = []
@@ -835,6 +934,7 @@ export function createDataPeekLiveConnector(
     dispose: async () => {
       if (disposed) return
       disposed = true
+      fetchGeneration += 1
       baseFetchPromise = null
       VBI.connectors.unregister(connectorId)
       if (cachedRowsHandle) {
