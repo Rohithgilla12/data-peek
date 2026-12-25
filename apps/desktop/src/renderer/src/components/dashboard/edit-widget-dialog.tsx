@@ -1,5 +1,12 @@
 import { useState, useEffect } from 'react'
-import { CheckIcon, DatabaseIcon, FileTextIcon, PlayIcon, SpinnerIcon } from '@/components/icons'
+import {
+  CheckIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  PlayIcon,
+  SpinnerIcon,
+  UndoIcon
+} from '@/components/icons'
 
 import {
   Button,
@@ -31,6 +38,59 @@ import type {
   KPIFormat
 } from '@shared/index'
 import { WIDGET_TYPES, CHART_TYPES, KPI_FORMATS } from './add-widget-dialog-reducer'
+
+export function hasWidgetDataSourceChanged(
+  existing: WidgetDataSource,
+  next: WidgetDataSource
+): boolean {
+  if (existing.type !== next.type || existing.connectionId !== next.connectionId) {
+    return true
+  }
+  if (next.type === 'saved-query') {
+    return (existing.savedQueryId || '') !== (next.savedQueryId || '')
+  }
+  return (existing.sql || '').trim() !== (next.sql || '').trim()
+}
+
+export function reconcileChartWidgetConfig(params: {
+  existingWidget: Widget
+  nextDataSource: WidgetDataSource
+  nextChartType: ChartWidgetType
+  nextXKey: string
+  nextYKeys: string[]
+  keepCustomVisual: boolean
+}): ChartWidgetConfig {
+  const { existingWidget, nextDataSource, nextChartType, nextXKey, nextYKeys, keepCustomVisual } =
+    params
+  const existingChartConfig =
+    existingWidget.config.widgetType === 'chart'
+      ? (existingWidget.config as ChartWidgetConfig)
+      : undefined
+
+  const dataSourceChanged = hasWidgetDataSourceChanged(existingWidget.dataSource, nextDataSource)
+  const chartInputsChanged =
+    !existingChartConfig ||
+    existingChartConfig.chartType !== nextChartType ||
+    existingChartConfig.xKey !== nextXKey ||
+    existingChartConfig.yKeys.length !== nextYKeys.length ||
+    existingChartConfig.yKeys.some((key, index) => key !== nextYKeys[index])
+
+  const shouldPreserveVbi =
+    keepCustomVisual && !!existingChartConfig?.vbi && !dataSourceChanged && !chartInputsChanged
+
+  return {
+    widgetType: 'chart',
+    chartType: nextChartType,
+    xKey: nextXKey,
+    yKeys: nextYKeys,
+    showLegend: existingChartConfig?.showLegend ?? true,
+    showGrid: existingChartConfig?.showGrid ?? true,
+    ...(existingChartConfig?.colors ? { colors: existingChartConfig.colors } : {}),
+    ...(existingChartConfig?.title ? { title: existingChartConfig.title } : {}),
+    ...(existingChartConfig?.description ? { description: existingChartConfig.description } : {}),
+    ...(shouldPreserveVbi && existingChartConfig?.vbi ? { vbi: existingChartConfig.vbi } : {})
+  }
+}
 
 interface EditWidgetDialogProps {
   open: boolean
@@ -64,6 +124,7 @@ export function EditWidgetDialog({
   const [chartType, setChartType] = useState<ChartWidgetType>('bar')
   const [xKey, setXKey] = useState('')
   const [yKeys, setYKeys] = useState('')
+  const [keepCustomVisual, setKeepCustomVisual] = useState(false)
 
   // KPI config
   const [kpiFormat, setKpiFormat] = useState<KPIFormat>('number')
@@ -105,7 +166,9 @@ export function EditWidgetDialog({
         setChartType(chartConfig.chartType)
         setXKey(chartConfig.xKey)
         setYKeys(chartConfig.yKeys.join(', '))
+        setKeepCustomVisual(!!chartConfig.vbi)
       } else if (widget.config.widgetType === 'kpi') {
+        setKeepCustomVisual(false)
         const kpiConfig = widget.config as KPIWidgetConfig
         setKpiFormat(kpiConfig.format)
         setKpiLabel(kpiConfig.label)
@@ -113,6 +176,7 @@ export function EditWidgetDialog({
         setPrefix(kpiConfig.prefix || '')
         setSuffix(kpiConfig.suffix || '')
       } else if (widget.config.widgetType === 'table') {
+        setKeepCustomVisual(false)
         const tableConfig = widget.config as TableWidgetConfig
         setMaxRows(tableConfig.maxRows)
       }
@@ -184,14 +248,14 @@ export function EditWidgetDialog({
       let config: ChartWidgetConfig | KPIWidgetConfig | TableWidgetConfig
 
       if (widgetType === 'chart') {
-        config = {
-          widgetType: 'chart',
-          chartType,
-          xKey,
-          yKeys: yKeys.split(',').map((k) => k.trim()),
-          showLegend: true,
-          showGrid: true
-        }
+        config = reconcileChartWidgetConfig({
+          existingWidget: widget,
+          nextDataSource: dataSource,
+          nextChartType: chartType,
+          nextXKey: xKey,
+          nextYKeys: yKeys.split(',').map((k) => k.trim()),
+          keepCustomVisual
+        })
       } else if (widgetType === 'kpi') {
         config = {
           widgetType: 'kpi',
@@ -208,11 +272,14 @@ export function EditWidgetDialog({
         }
       }
 
-      await updateWidget(dashboardId, widget.id, {
+      const result = await updateWidget(dashboardId, widget.id, {
         name: widgetName.trim(),
         dataSource,
         config
       })
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to update widget')
+      }
 
       // Refresh the widget to show new data
       refreshWidget({ ...widget, dataSource, config })
@@ -228,6 +295,15 @@ export function EditWidgetDialog({
   }
 
   const columns = previewData && previewData.length > 0 ? Object.keys(previewData[0]) : []
+  const existingHasVbi =
+    widget.config.widgetType === 'chart' && !!(widget.config as ChartWidgetConfig).vbi
+  const currentDataSource: WidgetDataSource = {
+    type: sourceType,
+    connectionId,
+    ...(sourceType === 'saved-query' ? { savedQueryId: selectedQueryId } : { sql: inlineSql })
+  }
+  const dataSourceChanged = hasWidgetDataSourceChanged(widget.dataSource, currentDataSource)
+  const isCustomVisualActive = keepCustomVisual && existingHasVbi && !dataSourceChanged
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -399,6 +475,32 @@ export function EditWidgetDialog({
           {widgetType === 'chart' && (
             <div className="space-y-4 border-t pt-4">
               <h4 className="font-medium">Chart Configuration</h4>
+              {isCustomVisualActive && (
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="font-sans text-muted-foreground">
+                    This widget uses a saved custom chart/pivot view from Visual Explorer. Reset to
+                    Standard to edit standard chart settings.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1.5 text-xs"
+                    onClick={() => setKeepCustomVisual(false)}
+                  >
+                    <UndoIcon className="size-3.5" />
+                    Reset to Standard
+                  </Button>
+                </div>
+              )}
+              {keepCustomVisual && existingHasVbi && dataSourceChanged && (
+                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="font-sans text-muted-foreground">
+                    Data source changed — saved Visual Explorer settings will be cleared on save so
+                    the chart matches the updated query.
+                  </span>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label>Chart Type</Label>
                 <div className="grid grid-cols-4 gap-2">
@@ -408,6 +510,7 @@ export function EditWidgetDialog({
                       variant={chartType === type ? 'default' : 'outline'}
                       size="sm"
                       className="flex items-center gap-1.5"
+                      disabled={isCustomVisualActive}
                       onClick={() => setChartType(type)}
                     >
                       <Icon className="size-3" />
@@ -421,7 +524,7 @@ export function EditWidgetDialog({
                   <Label htmlFor="x-key">X-Axis Column</Label>
                   {columns.length > 0 ? (
                     <Select value={xKey} onValueChange={setXKey}>
-                      <SelectTrigger>
+                      <SelectTrigger disabled={isCustomVisualActive}>
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
@@ -436,6 +539,7 @@ export function EditWidgetDialog({
                     <Input
                       id="x-key"
                       value={xKey}
+                      disabled={isCustomVisualActive}
                       onChange={(e) => setXKey(e.target.value)}
                       placeholder="e.g., date, category"
                     />
@@ -445,7 +549,7 @@ export function EditWidgetDialog({
                   <Label htmlFor="y-keys">Y-Axis Columns (comma-separated)</Label>
                   {columns.length > 0 ? (
                     <Select value={yKeys.split(',')[0]?.trim() || ''} onValueChange={setYKeys}>
-                      <SelectTrigger>
+                      <SelectTrigger disabled={isCustomVisualActive}>
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
@@ -460,6 +564,7 @@ export function EditWidgetDialog({
                     <Input
                       id="y-keys"
                       value={yKeys}
+                      disabled={isCustomVisualActive}
                       onChange={(e) => setYKeys(e.target.value)}
                       placeholder="e.g., value, count"
                     />

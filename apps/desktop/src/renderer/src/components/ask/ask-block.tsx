@@ -247,6 +247,7 @@ function ResultPane({
               for (const key of visual.yKeys) out[key] = toNumber(row[key])
               return out
             }),
+            fields: result.columns,
             xKey: visual.xKey,
             yKeys: visual.yKeys
           }}

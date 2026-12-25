@@ -2278,6 +2278,11 @@ export interface ChartWidgetConfig {
   title?: string;
   /** Chart description */
   description?: string;
+  /** Optional Headless VBI configuration for extended Canvas charts and PivotTable */
+  vbi?: {
+    chartType?: string;
+    dsl?: Record<string, unknown>;
+  };
 }
 
 /**

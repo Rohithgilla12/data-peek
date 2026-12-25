@@ -36,6 +36,33 @@ interface MaskingState {
   setAutoMaskEnabled: (enabled: boolean) => void
 }
 
+export function resolveEffectiveMaskedColumns(
+  manualColumns: readonly string[] | undefined,
+  autoMaskRules: readonly AutoMaskRule[],
+  autoMaskEnabled: boolean,
+  allColumns: readonly string[]
+): Set<string> {
+  const manualMasked = new Set(manualColumns ?? [])
+  if (!autoMaskEnabled) return manualMasked
+
+  const effective = new Set(manualMasked)
+  for (const col of allColumns) {
+    for (const rule of autoMaskRules) {
+      if (!rule.enabled) continue
+      try {
+        const regex = new RegExp(rule.pattern, 'i')
+        if (regex.test(col)) {
+          effective.add(col)
+          break
+        }
+      } catch {
+        // Invalid regex — skip
+      }
+    }
+  }
+  return effective
+}
+
 export const useMaskingStore = create<MaskingState>()(
   persist(
     (set, get) => ({
@@ -96,26 +123,12 @@ export const useMaskingStore = create<MaskingState>()(
 
       getEffectiveMaskedColumns: (tabId, allColumns) => {
         const { maskedColumns, autoMaskRules, autoMaskEnabled } = get()
-        const manualMasked = new Set(maskedColumns[tabId] ?? [])
-
-        if (!autoMaskEnabled) return manualMasked
-
-        const effective = new Set(manualMasked)
-        for (const col of allColumns) {
-          for (const rule of autoMaskRules) {
-            if (!rule.enabled) continue
-            try {
-              const regex = new RegExp(rule.pattern, 'i')
-              if (regex.test(col)) {
-                effective.add(col)
-                break
-              }
-            } catch {
-              // Invalid regex — skip
-            }
-          }
-        }
-        return effective
+        return resolveEffectiveMaskedColumns(
+          maskedColumns[tabId],
+          autoMaskRules,
+          autoMaskEnabled,
+          allColumns
+        )
       },
 
       updateAutoMaskRule: (id, updates) =>

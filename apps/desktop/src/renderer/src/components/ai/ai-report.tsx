@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { SpinnerIcon, WarningIcon } from '@/components/icons'
-import type { AIReportWidget, ConnectionConfig } from '@data-peek/shared'
+import type { AIReportWidget, ConnectionConfig, QueryField } from '@data-peek/shared'
 import { isReadOnlySql } from '@data-peek/shared'
 import { AIChart } from './ai-chart'
 import { AIMetricCard } from './ai-metric-card'
@@ -23,6 +23,7 @@ function ReportWidgetView({
   onOpenInTab: (sql: string) => void
 }) {
   const [rows, setRows] = React.useState<Record<string, unknown>[] | null>(null)
+  const [fields, setFields] = React.useState<QueryField[] | undefined>(undefined)
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(false)
 
@@ -40,7 +41,9 @@ function ReportWidgetView({
       .then((res) => {
         if (cancelled) return
         if (res.success && res.data) {
-          setRows((res.data as { rows: Record<string, unknown>[] }).rows)
+          const data = res.data as { rows: Record<string, unknown>[]; fields?: QueryField[] }
+          setRows(data.rows)
+          setFields(data.fields)
         } else {
           setError(res.error || 'Query failed')
         }
@@ -93,6 +96,7 @@ function ReportWidgetView({
           title: widget.title,
           chartType: widget.chartType ?? 'bar',
           data: rows,
+          fields,
           xKey: xKey ?? cols[0] ?? '',
           yKeys: yKeys.length ? yKeys : cols.slice(0, 1)
         }}

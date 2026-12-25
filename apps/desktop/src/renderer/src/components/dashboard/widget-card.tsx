@@ -23,8 +23,14 @@ import {
 } from '@data-peek/ui'
 
 import { useDashboardStore } from '@/stores'
-import type { Widget, ChartWidgetConfig, KPIWidgetConfig, TableWidgetConfig } from '@shared/index'
-import { WidgetChart } from './widget-chart'
+import type {
+  Widget,
+  ChartWidgetConfig,
+  KPIWidgetConfig,
+  TableWidgetConfig,
+  QueryField
+} from '@shared/index'
+import { WidgetChart, persistWidgetVbiConfig } from './widget-chart'
 import { WidgetKPI } from './widget-kpi'
 import { WidgetTable } from './widget-table'
 import { EditWidgetDialog } from './edit-widget-dialog'
@@ -75,6 +81,10 @@ export function WidgetCard({ widget, dashboardId, editMode }: WidgetCardProps) {
         x: 0
       }
     })
+  }
+
+  const handleSaveVbi = async (vbi: ChartWidgetConfig['vbi']) => {
+    await persistWidgetVbiConfig({ widget, dashboardId, vbi, updateWidget })
   }
 
   return (
@@ -136,7 +146,12 @@ export function WidgetCard({ widget, dashboardId, editMode }: WidgetCardProps) {
         </div>
       </CardHeader>
       <CardContent className="flex-1 pt-0 min-h-0 overflow-hidden">
-        <WidgetContent widget={widget} data={widgetData} isLoading={isLoading} />
+        <WidgetContent
+          widget={widget}
+          data={widgetData}
+          isLoading={isLoading}
+          onSaveVbi={handleSaveVbi}
+        />
       </CardContent>
 
       {/* Edit Widget Dialog */}
@@ -156,6 +171,7 @@ interface WidgetContentProps {
     ? T | undefined
     : never
   isLoading: boolean
+  onSaveVbi?: (vbi: ChartWidgetConfig['vbi']) => Promise<void>
 }
 
 /**
@@ -170,7 +186,7 @@ interface WidgetContentProps {
  * @param isLoading - Whether the widget's data is currently loading
  * @returns The rendered widget content element
  */
-function WidgetContent({ widget, data, isLoading }: WidgetContentProps) {
+function WidgetContent({ widget, data, isLoading, onSaveVbi }: WidgetContentProps) {
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -197,7 +213,14 @@ function WidgetContent({ widget, data, isLoading }: WidgetContentProps) {
 
   switch (widget.config.widgetType) {
     case 'chart':
-      return <ChartWidgetContent widget={widget} data={data.data || []} />
+      return (
+        <ChartWidgetContent
+          widget={widget}
+          data={data.data || []}
+          fields={data.fields}
+          onSaveVbi={onSaveVbi}
+        />
+      )
     case 'kpi':
       return <KPIWidgetContent widget={widget} data={data.data || []} />
     case 'table':
@@ -217,11 +240,26 @@ function WidgetContent({ widget, data, isLoading }: WidgetContentProps) {
  * @param data - Array of record objects provided to the chart as input data.
  * @returns The chart content element, or `null` if the widget is not a chart.
  */
-function ChartWidgetContent({ widget, data }: { widget: Widget; data: Record<string, unknown>[] }) {
+function ChartWidgetContent({
+  widget,
+  data,
+  fields,
+  onSaveVbi
+}: {
+  widget: Widget
+  data: Record<string, unknown>[]
+  fields?: QueryField[]
+  onSaveVbi?: (vbi: ChartWidgetConfig['vbi']) => Promise<void>
+}) {
   if (widget.config.widgetType !== 'chart') return null
   return (
     <div className="h-full w-full">
-      <WidgetChart config={widget.config as ChartWidgetConfig} data={data} />
+      <WidgetChart
+        config={widget.config as ChartWidgetConfig}
+        data={data}
+        fields={fields}
+        onSaveVbi={onSaveVbi}
+      />
     </div>
   )
 }
