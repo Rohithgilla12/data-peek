@@ -14,17 +14,31 @@ import {
   ResponsiveContainer
 } from 'recharts'
 import {
+  Button,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   type ChartConfig
 } from '@data-peek/ui'
+import { LayoutGridIcon, SpinnerIcon } from '@/components/icons'
 import type { ChartWidgetConfig } from '@shared/index'
-import { useMemo, useCallback } from 'react'
+import { lazy, Suspense, useMemo, useCallback, useState } from 'react'
 import { seriesColors } from '@/lib/chart-palette'
 import { parseCellDate } from '@/lib/sort-model'
+
+const LazyVbiInlineChart = lazy(() =>
+  import('@/components/vbi/vbi-inline-chart').then((m) => ({ default: m.VbiInlineChart }))
+)
+const LazyVbiVisualExplorer = lazy(() =>
+  import('@/components/vbi/vbi-visual-explorer').then((m) => ({ default: m.VbiVisualExplorer }))
+)
 
 interface WidgetChartProps {
   config: ChartWidgetConfig
@@ -87,8 +101,11 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
     yKeys,
     colors: suppliedColors,
     showLegend = true,
-    showGrid = true
+    showGrid = true,
+    title,
+    vbi
   } = config
+  const [isExplorerOpen, setIsExplorerOpen] = useState(false)
   const colors = useMemo(
     () => seriesColors(Math.max(yKeys.length, data.length), suppliedColors),
     [yKeys.length, data.length, suppliedColors]
@@ -132,192 +149,296 @@ export function WidgetChart({ config, data }: WidgetChartProps) {
   }
 
   return (
-    <ChartContainer config={chartConfig} className="h-full w-full min-h-0">
-      {chartType === 'bar' && (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-            {showGrid && (
-              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border/30" />
-            )}
-            <XAxis
-              dataKey={xKey}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={formatXAxis}
-              tick={{ fontSize: 10 }}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 10 }}
-              tickFormatter={(v) => formatValue(v, 'number')}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent labelFormatter={(label) => formatValue(label, xDataType)} />
-              }
-            />
-            {showLegend && yKeys.length > 1 && (
-              <ChartLegend
-                content={({ payload, verticalAlign }) => (
-                  <ChartLegendContent
-                    payload={
-                      payload as { value?: string; dataKey?: string | number; color?: string }[]
-                    }
-                    verticalAlign={verticalAlign}
+    <div className="group relative h-full w-full min-h-0">
+      <div className="absolute right-1 top-1 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-6 gap-1 px-2 text-2xs shadow-xs"
+          onClick={() => setIsExplorerOpen(true)}
+          title="Explore with Headless VBI / Pivot Table"
+          data-testid="widget-chart-vbi-explore"
+        >
+          <LayoutGridIcon className="size-3" />
+          <span>Explore</span>
+        </Button>
+      </div>
+
+      {vbi ? (
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+              <SpinnerIcon className="size-4 animate-spin text-primary" />
+              <span>Loading chart...</span>
+            </div>
+          }
+        >
+          <LazyVbiInlineChart
+            rows={data}
+            xKey={xKey}
+            yKeys={yKeys}
+            chartType={vbi.chartType ?? chartType}
+            dsl={vbi.dsl}
+            minHeight={180}
+            className="h-full w-full"
+          />
+        </Suspense>
+      ) : (
+        <ChartContainer config={chartConfig} className="h-full w-full min-h-0">
+          {chartType === 'bar' && (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                {showGrid && (
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    className="stroke-border/30"
                   />
                 )}
-              />
-            )}
-            {yKeys.map((key, index) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                fill={colors[index % colors.length]}
-                radius={[2, 2, 0, 0]}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-      )}
-
-      {chartType === 'line' && (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-            {showGrid && (
-              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border/30" />
-            )}
-            <XAxis
-              dataKey={xKey}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={formatXAxis}
-              tick={{ fontSize: 10 }}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 10 }}
-              tickFormatter={(v) => formatValue(v, 'number')}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent labelFormatter={(label) => formatValue(label, xDataType)} />
-              }
-            />
-            {showLegend && yKeys.length > 1 && (
-              <ChartLegend
-                content={({ payload, verticalAlign }) => (
-                  <ChartLegendContent
-                    payload={
-                      payload as { value?: string; dataKey?: string | number; color?: string }[]
-                    }
-                    verticalAlign={verticalAlign}
+                <XAxis
+                  dataKey={xKey}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={formatXAxis}
+                  tick={{ fontSize: 10 }}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 10 }}
+                  tickFormatter={(v) => formatValue(v, 'number')}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(label) => formatValue(label, xDataType)}
+                    />
+                  }
+                />
+                {showLegend && yKeys.length > 1 && (
+                  <ChartLegend
+                    content={({ payload, verticalAlign }) => (
+                      <ChartLegendContent
+                        payload={
+                          payload as { value?: string; dataKey?: string | number; color?: string }[]
+                        }
+                        verticalAlign={verticalAlign}
+                      />
+                    )}
                   />
                 )}
-              />
-            )}
-            {yKeys.map((key, index) => (
-              <Line
-                key={key}
-                type="monotone"
-                dataKey={key}
-                stroke={colors[index % colors.length]}
-                strokeWidth={2}
-                dot={data.length <= 15}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      )}
+                {yKeys.map((key, index) => (
+                  <Bar
+                    key={key}
+                    dataKey={key}
+                    fill={colors[index % colors.length]}
+                    radius={[2, 2, 0, 0]}
+                  />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          )}
 
-      {chartType === 'area' && (
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-            <defs>
-              {yKeys.map((key, index) => (
-                <linearGradient key={key} id={`widget-gradient-${key}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={colors[index % colors.length]} stopOpacity={0.3} />
-                  <stop offset="95%" stopColor={colors[index % colors.length]} stopOpacity={0} />
-                </linearGradient>
-              ))}
-            </defs>
-            {showGrid && (
-              <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border/30" />
-            )}
-            <XAxis
-              dataKey={xKey}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={formatXAxis}
-              tick={{ fontSize: 10 }}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 10 }}
-              tickFormatter={(v) => formatValue(v, 'number')}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent labelFormatter={(label) => formatValue(label, xDataType)} />
-              }
-            />
-            {showLegend && yKeys.length > 1 && (
-              <ChartLegend
-                content={({ payload, verticalAlign }) => (
-                  <ChartLegendContent
-                    payload={
-                      payload as { value?: string; dataKey?: string | number; color?: string }[]
-                    }
-                    verticalAlign={verticalAlign}
+          {chartType === 'line' && (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                {showGrid && (
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    className="stroke-border/30"
                   />
                 )}
-              />
-            )}
-            {yKeys.map((key, index) => (
-              <Area
-                key={key}
-                type="monotone"
-                dataKey={key}
-                stroke={colors[index % colors.length]}
-                fill={`url(#widget-gradient-${key})`}
-                strokeWidth={2}
-              />
-            ))}
-          </AreaChart>
-        </ResponsiveContainer>
+                <XAxis
+                  dataKey={xKey}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={formatXAxis}
+                  tick={{ fontSize: 10 }}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 10 }}
+                  tickFormatter={(v) => formatValue(v, 'number')}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(label) => formatValue(label, xDataType)}
+                    />
+                  }
+                />
+                {showLegend && yKeys.length > 1 && (
+                  <ChartLegend
+                    content={({ payload, verticalAlign }) => (
+                      <ChartLegendContent
+                        payload={
+                          payload as { value?: string; dataKey?: string | number; color?: string }[]
+                        }
+                        verticalAlign={verticalAlign}
+                      />
+                    )}
+                  />
+                )}
+                {yKeys.map((key, index) => (
+                  <Line
+                    key={key}
+                    type="monotone"
+                    dataKey={key}
+                    stroke={colors[index % colors.length]}
+                    strokeWidth={2}
+                    dot={data.length <= 15}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+
+          {chartType === 'area' && (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <defs>
+                  {yKeys.map((key, index) => (
+                    <linearGradient
+                      key={key}
+                      id={`widget-gradient-${key}`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor={colors[index % colors.length]}
+                        stopOpacity={0.3}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={colors[index % colors.length]}
+                        stopOpacity={0}
+                      />
+                    </linearGradient>
+                  ))}
+                </defs>
+                {showGrid && (
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    className="stroke-border/30"
+                  />
+                )}
+                <XAxis
+                  dataKey={xKey}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={formatXAxis}
+                  tick={{ fontSize: 10 }}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 10 }}
+                  tickFormatter={(v) => formatValue(v, 'number')}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(label) => formatValue(label, xDataType)}
+                    />
+                  }
+                />
+                {showLegend && yKeys.length > 1 && (
+                  <ChartLegend
+                    content={({ payload, verticalAlign }) => (
+                      <ChartLegendContent
+                        payload={
+                          payload as { value?: string; dataKey?: string | number; color?: string }[]
+                        }
+                        verticalAlign={verticalAlign}
+                      />
+                    )}
+                  />
+                )}
+                {yKeys.map((key, index) => (
+                  <Area
+                    key={key}
+                    type="monotone"
+                    dataKey={key}
+                    stroke={colors[index % colors.length]}
+                    fill={`url(#widget-gradient-${key})`}
+                    strokeWidth={2}
+                  />
+                ))}
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+
+          {chartType === 'pie' && (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(label) => formatValue(label, xDataType)}
+                    />
+                  }
+                />
+                <Pie
+                  data={data}
+                  dataKey={yKeys[0]}
+                  nameKey={xKey}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius="80%"
+                  innerRadius="40%"
+                  paddingAngle={2}
+                  label={({ name, percent }) =>
+                    `${String(name).slice(0, 8)}${String(name).length > 8 ? '..' : ''} (${((percent ?? 0) * 100).toFixed(0)}%)`
+                  }
+                  labelLine={{ strokeWidth: 1 }}
+                >
+                  {data.map((_, index) => (
+                    <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </ChartContainer>
       )}
 
-      {chartType === 'pie' && (
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
-            <ChartTooltip
-              content={
-                <ChartTooltipContent labelFormatter={(label) => formatValue(label, xDataType)} />
+      <Dialog open={isExplorerOpen} onOpenChange={setIsExplorerOpen}>
+        <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
+          <DialogHeader>
+            <DialogTitle className="text-base">{title || 'Visual Explorer'}</DialogTitle>
+            <DialogDescription className="font-sans text-xs">
+              Explore query results across 36+ Canvas charts, Pivot Table, nested AND/OR filters,
+              and visual channel mapping with Headless VBI.
+            </DialogDescription>
+          </DialogHeader>
+          {isExplorerOpen && (
+            <Suspense
+              fallback={
+                <div className="flex h-[560px] items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <SpinnerIcon className="size-4 animate-spin text-primary" />
+                  <span>Loading VBI Explorer...</span>
+                </div>
               }
-            />
-            <Pie
-              data={data}
-              dataKey={yKeys[0]}
-              nameKey={xKey}
-              cx="50%"
-              cy="50%"
-              outerRadius="80%"
-              innerRadius="40%"
-              paddingAngle={2}
-              label={({ name, percent }) =>
-                `${String(name).slice(0, 8)}${String(name).length > 8 ? '..' : ''} (${((percent ?? 0) * 100).toFixed(0)}%)`
-              }
-              labelLine={{ strokeWidth: 1 }}
             >
-              {data.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
-      )}
-    </ChartContainer>
+              <LazyVbiVisualExplorer
+                rows={data}
+                initialXKey={xKey}
+                initialYKeys={yKeys}
+                initialChartType={vbi?.chartType ?? chartType}
+                title={title}
+                height={620}
+              />
+            </Suspense>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
