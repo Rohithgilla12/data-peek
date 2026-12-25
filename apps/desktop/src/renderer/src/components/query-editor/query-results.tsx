@@ -203,13 +203,19 @@ export function QueryResults({
     return !!st?.snapshot && st.selectedRunId !== null
   })
 
-  useEffect(() => {
-    setIsVisualizeOpen(false)
-  }, [tabId, hasResults])
-
   const allResultRows = hasResults ? getAllRows() : []
   const canVisualize =
     hasResults && allResultRows.length > 0 && activeStatementResult?.isDataReturning !== false
+
+  useEffect(() => {
+    setIsVisualizeOpen(false)
+  }, [tabId, activeResultIndex])
+
+  useEffect(() => {
+    if (!canVisualize) {
+      setIsVisualizeOpen(false)
+    }
+  }, [canVisualize])
 
   const activeStatementFields = activeStatementResult?.fields
   const legacyResultColumns = tabResult?.columns
@@ -612,7 +618,7 @@ export function QueryResults({
                 />
               )}
 
-              <Dialog open={isVisualizeOpen} onOpenChange={setIsVisualizeOpen}>
+              <Dialog open={isVisualizeOpen && canVisualize} onOpenChange={setIsVisualizeOpen}>
                 <DialogContent className="max-w-6xl sm:max-w-6xl p-4">
                   <DialogHeader>
                     <DialogTitle className="text-base">{visualizeTitle}</DialogTitle>

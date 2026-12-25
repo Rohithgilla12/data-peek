@@ -345,6 +345,8 @@ export const VbiChartRenderer = React.forwardRef<VbiChartRendererHandle, VbiChar
   ) {
     const containerRef = React.useRef<HTMLDivElement | null>(null)
     const mountedRef = React.useRef<VbiMountedHandle | null>(null)
+    const onRenderErrorRef = React.useRef(onRenderError)
+    onRenderErrorRef.current = onRenderError
     const [renderError, setRenderError] = React.useState<string | null>(null)
     const resolvedTheme = useResolvedTheme(themeOverride)
 
@@ -374,7 +376,7 @@ export const VbiChartRenderer = React.forwardRef<VbiChartRendererHandle, VbiChar
         vseed,
         resolvedTheme,
         setRenderError,
-        onRenderError
+        onRenderError: (err) => onRenderErrorRef.current?.(err)
       })
       mountedRef.current = handle
 
@@ -382,7 +384,7 @@ export const VbiChartRenderer = React.forwardRef<VbiChartRendererHandle, VbiChar
         handle?.dispose()
         mountedRef.current = null
       }
-    }, [vseed, resolvedTheme, onRenderError])
+    }, [vseed, resolvedTheme])
 
     const displayError = error ?? renderError
 

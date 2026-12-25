@@ -32,7 +32,11 @@ interface DashboardState {
   setEditMode: (editMode: boolean) => void
 
   addWidget: (dashboardId: string, widget: CreateWidgetInput) => Promise<Widget | null>
-  updateWidget: (dashboardId: string, widgetId: string, updates: UpdateWidgetInput) => Promise<void>
+  updateWidget: (
+    dashboardId: string,
+    widgetId: string,
+    updates: UpdateWidgetInput
+  ) => Promise<{ success: boolean; error?: string }>
   deleteWidget: (dashboardId: string, widgetId: string) => Promise<void>
   updateWidgetLayouts: (dashboardId: string, layouts: Record<string, WidgetLayout>) => Promise<void>
 
@@ -242,11 +246,16 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
               : d
           )
         }))
+        return { success: true }
       } else {
-        console.error('Failed to update widget:', result.error)
+        const error = result.error || 'Failed to update widget'
+        console.error('Failed to update widget:', error)
+        return { success: false, error }
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update widget'
       console.error('Failed to update widget:', error)
+      return { success: false, error: message }
     }
   },
 

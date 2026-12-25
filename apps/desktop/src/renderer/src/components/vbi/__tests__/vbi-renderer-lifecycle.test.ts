@@ -27,7 +27,9 @@ import {
   resolveExplorerInitialDsl
 } from '../vbi-visual-explorer'
 import { validateInlineVbiDsl } from '../vbi-inline-chart'
-import { buildSavedVbiConfig } from '../../dashboard/widget-chart'
+import { buildSavedVbiConfig, persistWidgetVbiConfig } from '../../dashboard/widget-chart'
+import { useDashboardStore } from '@/stores/dashboard-store'
+import type { ChartWidgetConfig, Widget } from '@shared/index'
 
 const COLUMN_VSEED: VSeed = {
   chartType: 'column',
@@ -246,6 +248,7 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
     )
     expect(explorerHtml).toContain('vbi-visual-explorer')
     expect(explorerHtml).toContain('data-vbi-theme="dark"')
+    expect(explorerHtml).toContain('aria-label="Revenue Query"')
 
     // Verify host theme tokens align with Data-Peek OKLCH hue 250 accent
     expect(DATA_PEEK_VBI_THEME_TOKENS.dark.colorPrimary).toContain('250')
@@ -384,5 +387,115 @@ describe('VbiChartRenderer mount lifecycle & cleanup', () => {
     )
     expect(reloaded.chartType).toBe('pivotTable')
     expect(reloaded.whereFilter).toEqual(savedFilteredPivotDsl.whereFilter)
+  })
+
+  it('propagates dashboard widget save and reset failures through updateWidget -> persistWidgetVbiConfig', async () => {
+    const baseChartConfig: ChartWidgetConfig = {
+      widgetType: 'chart',
+      chartType: 'bar',
+      xKey: 'quarter',
+      yKeys: ['revenue'],
+      showLegend: true,
+      showGrid: true
+    }
+    const baseWidget: Widget = {
+      id: 'w-1',
+      name: 'Revenue by Quarter',
+      dataSource: {
+        type: 'inline',
+        sql: 'SELECT quarter, revenue FROM sales',
+        connectionId: 'c-1'
+      },
+      config: baseChartConfig,
+      layout: { x: 0, y: 0, w: 6, h: 4 },
+      createdAt: 1,
+      updatedAt: 1
+    }
+
+    const vbiPayload = buildSavedVbiConfig({
+      connectorId: 'ephemeral-id',
+      chartType: 'pivotTable',
+      dimensions: [{ id: 'd1', field: 'quarter', alias: 'Quarter', encoding: 'row' }],
+      measures: [{ id: 'm1', field: 'revenue', alias: 'Revenue', aggregate: { func: 'sum' } }],
+      version: 0
+    })
+
+    // 1. Successful save attaches config.vbi cleanly
+    const updateOk = vi.fn(
+      async (_dashboardId: string, _widgetId: string, _updates: { config: ChartWidgetConfig }) => ({
+        success: true
+      })
+    )
+    await persistWidgetVbiConfig({
+      widget: baseWidget,
+      dashboardId: 'dash-1',
+      vbi: vbiPayload,
+      updateWidget: updateOk
+    })
+    expect(updateOk).toHaveBeenCalledWith('dash-1', 'w-1', {
+      config: expect.objectContaining({ widgetType: 'chart', vbi: vbiPayload })
+    })
+
+    // 2. Successful reset strips config.vbi cleanly
+    const savedWidget: Widget = {
+      ...baseWidget,
+      config: { ...baseChartConfig, vbi: vbiPayload }
+    }
+    const resetOk = vi.fn(
+      async (_dashboardId: string, _widgetId: string, _updates: { config: ChartWidgetConfig }) => ({
+        success: true
+      })
+    )
+    await persistWidgetVbiConfig({
+      widget: savedWidget,
+      dashboardId: 'dash-1',
+      vbi: undefined,
+      updateWidget: resetOk
+    })
+    const resetArg = resetOk.mock.calls[0]?.[2]
+    expect(resetArg?.config).not.toHaveProperty('vbi')
+
+    // 3. Store IPC error ({ success: false, error }) rejects persistWidgetVbiConfig
+    const prevWindow = (globalThis as { window?: unknown }).window
+    const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      ;(globalThis as { window?: unknown }).window = {
+        api: {
+          dashboards: {
+            updateWidget: vi.fn(async () => ({ success: false, error: 'Disk quota exceeded' }))
+          }
+        }
+      }
+      await expect(
+        persistWidgetVbiConfig({
+          widget: baseWidget,
+          dashboardId: 'dash-1',
+          vbi: vbiPayload,
+          updateWidget: useDashboardStore.getState().updateWidget
+        })
+      ).rejects.toThrow('Disk quota exceeded')
+
+      // 4. Thrown IPC exception also rejects persistWidgetVbiConfig
+      ;(globalThis as { window?: unknown }).window = {
+        api: {
+          dashboards: {
+            updateWidget: vi.fn(async () => {
+              throw new Error('IPC channel closed')
+            })
+          }
+        }
+      }
+      await expect(
+        persistWidgetVbiConfig({
+          widget: savedWidget,
+          dashboardId: 'dash-1',
+          vbi: undefined,
+          updateWidget: useDashboardStore.getState().updateWidget
+        })
+      ).rejects.toThrow('IPC channel closed')
+    } finally {
+      consoleErrSpy.mockRestore()
+      ;(globalThis as { window?: unknown }).window = prevWindow
+    }
   })
 })

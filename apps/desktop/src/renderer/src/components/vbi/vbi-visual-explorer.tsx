@@ -75,7 +75,6 @@ export interface VbiVisualExplorerProps {
   themeOverride?: 'light' | 'dark'
   className?: string
   onDslChange?: (dsl: VBIChartDSL) => void
-  onClose?: () => void
 }
 
 function useResolvedHostTheme(override?: 'light' | 'dark'): 'light' | 'dark' {
@@ -255,6 +254,7 @@ export function VbiVisualExplorer({
   initialChartType,
   isLegacyChartType = true,
   initialDsl,
+  title,
   compact = false,
   height,
   minChartHeight = 560,
@@ -374,6 +374,7 @@ export function VbiVisualExplorer({
     <div
       className={cn('w-full min-h-0 overflow-hidden', className)}
       style={{ height: resolvedHeight }}
+      aria-label={title}
       data-testid="vbi-visual-explorer"
       data-vbi-theme={resolvedTheme}
     >

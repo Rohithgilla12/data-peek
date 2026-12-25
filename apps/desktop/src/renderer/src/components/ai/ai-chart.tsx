@@ -296,7 +296,6 @@ export function AIChart({ chartData, className }: AIChartProps) {
               title={title}
               compact
               height={540}
-              onClose={() => setIsVbiMode(false)}
             />
           </React.Suspense>
         </div>

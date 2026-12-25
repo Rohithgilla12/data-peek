@@ -227,11 +227,14 @@ export function EditWidgetDialog({
         }
       }
 
-      await updateWidget(dashboardId, widget.id, {
+      const result = await updateWidget(dashboardId, widget.id, {
         name: widgetName.trim(),
         dataSource,
         config
       })
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to update widget')
+      }
 
       // Refresh the widget to show new data
       refreshWidget({ ...widget, dataSource, config })
@@ -247,6 +250,10 @@ export function EditWidgetDialog({
   }
 
   const columns = previewData && previewData.length > 0 ? Object.keys(previewData[0]) : []
+  const isCustomVisualActive =
+    keepCustomVisual &&
+    widget.config.widgetType === 'chart' &&
+    !!(widget.config as ChartWidgetConfig).vbi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -418,25 +425,24 @@ export function EditWidgetDialog({
           {widgetType === 'chart' && (
             <div className="space-y-4 border-t pt-4">
               <h4 className="font-medium">Chart Configuration</h4>
-              {keepCustomVisual &&
-                widget.config.widgetType === 'chart' &&
-                (widget.config as ChartWidgetConfig).vbi && (
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-                    <span className="font-sans text-muted-foreground">
-                      This widget uses a saved custom chart/pivot view from Visual Explorer.
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 shrink-0 gap-1.5 text-xs"
-                      onClick={() => setKeepCustomVisual(false)}
-                    >
-                      <UndoIcon className="size-3.5" />
-                      Reset to Standard
-                    </Button>
-                  </div>
-                )}
+              {isCustomVisualActive && (
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <span className="font-sans text-muted-foreground">
+                    This widget uses a saved custom chart/pivot view from Visual Explorer. Reset to
+                    Standard to edit standard chart settings.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1.5 text-xs"
+                    onClick={() => setKeepCustomVisual(false)}
+                  >
+                    <UndoIcon className="size-3.5" />
+                    Reset to Standard
+                  </Button>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label>Chart Type</Label>
                 <div className="grid grid-cols-4 gap-2">
@@ -446,6 +452,7 @@ export function EditWidgetDialog({
                       variant={chartType === type ? 'default' : 'outline'}
                       size="sm"
                       className="flex items-center gap-1.5"
+                      disabled={isCustomVisualActive}
                       onClick={() => setChartType(type)}
                     >
                       <Icon className="size-3" />
@@ -459,7 +466,7 @@ export function EditWidgetDialog({
                   <Label htmlFor="x-key">X-Axis Column</Label>
                   {columns.length > 0 ? (
                     <Select value={xKey} onValueChange={setXKey}>
-                      <SelectTrigger>
+                      <SelectTrigger disabled={isCustomVisualActive}>
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
@@ -474,6 +481,7 @@ export function EditWidgetDialog({
                     <Input
                       id="x-key"
                       value={xKey}
+                      disabled={isCustomVisualActive}
                       onChange={(e) => setXKey(e.target.value)}
                       placeholder="e.g., date, category"
                     />
@@ -483,7 +491,7 @@ export function EditWidgetDialog({
                   <Label htmlFor="y-keys">Y-Axis Columns (comma-separated)</Label>
                   {columns.length > 0 ? (
                     <Select value={yKeys.split(',')[0]?.trim() || ''} onValueChange={setYKeys}>
-                      <SelectTrigger>
+                      <SelectTrigger disabled={isCustomVisualActive}>
                         <SelectValue placeholder="Select column" />
                       </SelectTrigger>
                       <SelectContent>
@@ -498,6 +506,7 @@ export function EditWidgetDialog({
                     <Input
                       id="y-keys"
                       value={yKeys}
+                      disabled={isCustomVisualActive}
                       onChange={(e) => setYKeys(e.target.value)}
                       placeholder="e.g., value, count"
                     />

@@ -29,8 +29,8 @@ import {
   type ChartConfig
 } from '@data-peek/ui'
 import { LayoutGridIcon, SaveIcon, SpinnerIcon, UndoIcon } from '@/components/icons'
-import type { ChartWidgetConfig, QueryField } from '@shared/index'
-import { lazy, Suspense, useMemo, useCallback, useState } from 'react'
+import type { ChartWidgetConfig, QueryField, Widget } from '@shared/index'
+import { lazy, Suspense, useEffect, useMemo, useCallback, useState } from 'react'
 import { seriesColors } from '@/lib/chart-palette'
 import { parseCellDate } from '@/lib/sort-model'
 
@@ -56,6 +56,31 @@ export function buildSavedVbiConfig(
   return {
     ...(chartType ? { chartType } : {}),
     dsl: persistedDsl
+  }
+}
+
+export async function persistWidgetVbiConfig(options: {
+  widget: Widget
+  dashboardId: string
+  vbi: ChartWidgetConfig['vbi']
+  updateWidget: (
+    dashboardId: string,
+    widgetId: string,
+    updates: { config: ChartWidgetConfig }
+  ) => Promise<{ success: boolean; error?: string }>
+}): Promise<void> {
+  const { widget, dashboardId, vbi, updateWidget } = options
+  if (widget.config.widgetType !== 'chart') return
+  const currentConfig = widget.config as ChartWidgetConfig
+  const nextConfig: ChartWidgetConfig = { ...currentConfig }
+  if (vbi) {
+    nextConfig.vbi = vbi
+  } else {
+    delete nextConfig.vbi
+  }
+  const result = await updateWidget(dashboardId, widget.id, { config: nextConfig })
+  if (!result.success) {
+    throw new Error(result.error || 'Failed to save widget visualization')
   }
 }
 
@@ -123,6 +148,14 @@ export function WidgetChart({ config, data, fields, onSaveVbi }: WidgetChartProp
   const [draftDsl, setDraftDsl] = useState<Record<string, unknown> | null>(null)
   const [isSavingVbi, setIsSavingVbi] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (data.length === 0) {
+      setIsExplorerOpen(false)
+      setDraftDsl(null)
+      setSaveError(null)
+    }
+  }, [data.length])
 
   const handleExplorerOpenChange = useCallback((open: boolean) => {
     setIsExplorerOpen(open)

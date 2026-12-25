@@ -30,7 +30,7 @@ import type {
   TableWidgetConfig,
   QueryField
 } from '@shared/index'
-import { WidgetChart } from './widget-chart'
+import { WidgetChart, persistWidgetVbiConfig } from './widget-chart'
 import { WidgetKPI } from './widget-kpi'
 import { WidgetTable } from './widget-table'
 import { EditWidgetDialog } from './edit-widget-dialog'
@@ -84,15 +84,7 @@ export function WidgetCard({ widget, dashboardId, editMode }: WidgetCardProps) {
   }
 
   const handleSaveVbi = async (vbi: ChartWidgetConfig['vbi']) => {
-    if (widget.config.widgetType !== 'chart') return
-    const currentConfig = widget.config as ChartWidgetConfig
-    const nextConfig: ChartWidgetConfig = { ...currentConfig }
-    if (vbi) {
-      nextConfig.vbi = vbi
-    } else {
-      delete nextConfig.vbi
-    }
-    await updateWidget(dashboardId, widget.id, { config: nextConfig })
+    await persistWidgetVbiConfig({ widget, dashboardId, vbi, updateWidget })
   }
 
   return (
