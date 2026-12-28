@@ -463,7 +463,7 @@ export function ResultsTable({ rows, fields }: ResultsTableProps) {
                     numValue >= parseFloat(rangeMatch[1]) &&
                     numValue <= parseFloat(rangeMatch[3])
                   );
-                return String(numValue).includes(filterStr);
+                return String(value).includes(filterStr);
               }
             : "includesString",
         } as ColumnDef<Record<string, unknown>>;

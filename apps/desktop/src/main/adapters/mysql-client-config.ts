@@ -21,7 +21,10 @@ export function toMySQLConfig(
     database: config.database,
     // Return DATE columns as `YYYY-MM-DD` strings. As a Date they are local midnight,
     // and toISOString() moves them to the previous day ahead of UTC.
-    dateStrings: ['DATE']
+    dateStrings: ['DATE'],
+    // Return a BIGINT past 2^53 as text, since a JS number would round it to another id.
+    // Values that fit are still numbers.
+    supportBigNumbers: true
   }
 
   if (config.ssl) {

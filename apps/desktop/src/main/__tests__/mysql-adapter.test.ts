@@ -98,6 +98,10 @@ describe('toMySQLConfig', () => {
     expect(toMySQLConfig(makeConfig()).dateStrings).toEqual(['DATE'])
   })
 
+  it('asks mysql2 for exact BIGINT values past 2^53', () => {
+    expect(toMySQLConfig(makeConfig()).supportBigNumbers).toBe(true)
+  })
+
   it('without ssl sets no ssl options', () => {
     const cfg = toMySQLConfig(makeConfig({ ssl: false }))
     expect(cfg.host).toBe('db.example.com')
