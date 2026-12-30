@@ -107,6 +107,8 @@ export class MySQLWebAdapter implements WebDatabaseAdapter {
       password: creds.password,
       ssl: creds.ssl ? { rejectUnauthorized: false } : undefined,
       connectTimeout: 10000,
+      // Return a BIGINT past 2^53 as text, since a JS number would round it to another id.
+      supportBigNumbers: true,
     };
     this.connection = await mysql.createConnection(this.connectionConfig);
     const [rows] = await this.connection.query("SELECT CONNECTION_ID() as id");

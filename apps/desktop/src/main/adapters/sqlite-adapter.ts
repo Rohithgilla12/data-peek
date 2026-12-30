@@ -84,6 +84,26 @@ const PragmaForeignKey = z.object({
   match: z.string()
 })
 
+/**
+ * better-sqlite3 returns INTEGER values as JS numbers, which are only exact up to 2^53.
+ * Past that, an id reads as its nearest neighbour and an edit keyed on it can hit another
+ * row. Values that fit stay numbers; larger ones become text, as pg returns int8.
+ */
+function toExactInteger(value: unknown): unknown {
+  if (typeof value !== 'bigint') return value
+  const asNumber = Number(value)
+  return Number.isSafeInteger(asNumber) ? asNumber : value.toString()
+}
+
+function readRows(stmt: Database.Statement): Record<string, unknown>[] {
+  const rows = stmt.safeIntegers(true).all() as Record<string, unknown>[]
+  const names = stmt.columns().map((column) => column.name)
+  for (const row of rows) {
+    for (const name of names) row[name] = toExactInteger(row[name])
+  }
+  return rows
+}
+
 /** Split SQL into statements for SQLite */
 const splitSqliteStatements = (sql: string) => splitStatements(sql, 'sqlite')
 
@@ -212,7 +232,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
       if (readOnly && !stmt.readonly) {
         throw new Error('Refused: this statement would write to the database')
       }
-      const rows = stmt.all() as Record<string, unknown>[]
+      const rows = readRows(stmt)
 
       // Get column metadata from the statement
       const columns = stmt.columns()
@@ -260,7 +280,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
           let rowCount = 0
 
           if (isDataReturning) {
-            rows = stmt.all() as Record<string, unknown>[]
+            rows = readRows(stmt)
             const columns = stmt.columns()
             fields = columns.map((col) => ({
               name: col.name,
@@ -268,10 +288,15 @@ export class SQLiteAdapter implements DatabaseAdapter {
             }))
             rowCount = rows.length
           } else {
-            const result = stmt.run()
+            const result = stmt.safeIntegers(true).run()
             rowCount = result.changes
             // For non-data statements, return a summary row
-            rows = [{ changes: result.changes, lastInsertRowid: result.lastInsertRowid }]
+            rows = [
+              {
+                changes: result.changes,
+                lastInsertRowid: toExactInteger(result.lastInsertRowid)
+              }
+            ]
             fields = [
               { name: 'changes', dataType: 'integer' },
               { name: 'lastInsertRowid', dataType: 'integer' }
