@@ -211,6 +211,12 @@ Built with Electron, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, Zustand, a
 
 </details>
 
+## Sponsors
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png)
+
+Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_bf98cdfd5ad3388e35871251e7e70045)
+
 ## Support
 
 - [GitHub Issues](https://github.com/Rohithgilla12/data-peek/issues) for bugs and feature requests
