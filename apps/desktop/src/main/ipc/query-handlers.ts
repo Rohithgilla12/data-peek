@@ -10,9 +10,9 @@ import {
   type QueryHistoryItemForAnalysis,
   redactSensitive
 } from '@shared/index'
-import { getAdapter } from '../db-adapter'
+import { getAdapter, type TransactionStatement } from '../db-adapter'
 import { cancelQuery } from '../query-tracker'
-import { buildQuery, validateOperation, buildPreviewSql } from '../sql-builder'
+import { buildQuery, buildRowLookup, validateOperation, buildPreviewSql } from '../sql-builder'
 import {
   getCachedSchema,
   isCacheValid,
@@ -29,13 +29,15 @@ import { recordAudit } from '../audit-service'
 
 const log = createLogger('query-handlers')
 
+const EDIT_SAVEPOINT = 'data_peek_edits'
+
 // Record a manual-transaction boundary (BEGIN/COMMIT/ROLLBACK) in the audit log.
 // Without this a rolled-back write is indistinguishable in the trail from a
 // committed one — the per-statement entries look identical either way, so the
 // outcome events are what make the tamper-evident log forensically complete.
 function recordTxBoundary(
   config: ConnectionConfig,
-  boundary: 'BEGIN' | 'COMMIT' | 'ROLLBACK',
+  boundary: 'BEGIN' | 'COMMIT' | 'ROLLBACK' | `ROLLBACK TO SAVEPOINT ${string}`,
   success: boolean,
   error?: string
 ): void {
@@ -338,10 +340,12 @@ export function registerQueryHandlers(): void {
       const validOperations: Array<{
         sql: string
         params: unknown[]
+        rowLookup: TransactionStatement['rowLookup']
         preview: string
         opId: string
       }> = []
-      for (const operation of batch.operations) {
+      let hasDelete = false
+      for (const [index, operation] of batch.operations.entries()) {
         const validation = validateOperation(operation)
         if (!validation.valid) {
           result.errors!.push({
@@ -353,9 +357,20 @@ export function registerQueryHandlers(): void {
 
         const query = buildQuery(operation, batch.context, dbType)
         const previewSql = buildPreviewSql(operation, batch.context, dbType)
+        // An earlier delete in the batch can cascade to a row that is also marked for deletion.
+        const mustFindRow =
+          operation.type === 'update' || (operation.type === 'delete' && !hasDelete)
+        hasDelete ||= operation.type === 'delete'
         validOperations.push({
           sql: query.sql,
           params: query.params,
+          rowLookup: mustFindRow
+            ? {
+                ...buildRowLookup(operation, batch.context, dbType),
+                // Numbered as in the SQL preview, which shows this error under the statements.
+                error: `Statement #${index + 1} matched no row, so none of these changes were saved. The row may have been changed or deleted since it was loaded.`
+              }
+            : undefined,
           preview: previewSql,
           opId: operation.id
         })
@@ -369,6 +384,11 @@ export function registerQueryHandlers(): void {
 
       try {
         if (batch.sessionId && adapter.queryInTransaction) {
+          // The transaction stays open after this batch, so a batch that is refused has to be
+          // undone on its own.
+          if (validOperations.length > 1) {
+            await adapter.queryInTransaction(config, batch.sessionId, `SAVEPOINT ${EDIT_SAVEPOINT}`)
+          }
           for (const op of validOperations) {
             try {
               const res = await adapter.queryInTransaction(
@@ -377,6 +397,20 @@ export function registerQueryHandlers(): void {
                 op.sql,
                 op.params
               )
+              if (res.rowCount === 0 && op.rowLookup) {
+                const { sql, params, error } = op.rowLookup
+                const found = await adapter.queryInTransaction(config, batch.sessionId, sql, params)
+                if (found.rows.length === 0) {
+                  if (validOperations.length > 1) {
+                    const rollback = `ROLLBACK TO SAVEPOINT ${EDIT_SAVEPOINT}` as const
+                    await adapter.queryInTransaction(config, batch.sessionId, rollback)
+                    recordTxBoundary(config, rollback, true)
+                    result.rowsAffected = 0
+                    result.executedSql = []
+                  }
+                  throw new Error(error)
+                }
+              }
               result.rowsAffected += res.rowCount ?? 0
               result.executedSql.push(op.preview)
               recordAudit({
@@ -411,7 +445,11 @@ export function registerQueryHandlers(): void {
           return { success: true, data: result }
         }
 
-        const statements = validOperations.map((op) => ({ sql: op.sql, params: op.params }))
+        const statements = validOperations.map((op) => ({
+          sql: op.sql,
+          params: op.params,
+          rowLookup: op.rowLookup
+        }))
         const txResult = await adapter.executeTransaction(config, statements)
 
         result.rowsAffected = txResult.rowsAffected

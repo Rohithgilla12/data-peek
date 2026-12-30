@@ -29,7 +29,8 @@ import type {
   AdapterQueryResult,
   AdapterMultiQueryResult,
   ExplainResult,
-  QueryOptions
+  QueryOptions,
+  TransactionStatement
 } from '../db-adapter'
 import { requireSingleStatement, splitStatements } from '../lib/sql-parser'
 import { runSqliteSchemaIntel } from '../schema-intel/sqlite'
@@ -360,7 +361,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     const db = this.getDb(config)
     try {
@@ -371,6 +372,10 @@ export class SQLiteAdapter implements DatabaseAdapter {
         for (const stmt of statements) {
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
+          if (result.changes === 0 && stmt.rowLookup) {
+            const found = db.prepare(stmt.rowLookup.sql).get(...stmt.rowLookup.params)
+            if (!found) throw new Error(stmt.rowLookup.error)
+          }
           results.push({ rowCount: result.changes })
           rowsAffected += result.changes
         }

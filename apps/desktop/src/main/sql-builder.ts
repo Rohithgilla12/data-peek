@@ -207,6 +207,23 @@ function buildDelete(
 }
 
 /**
+ * Build a query that returns a row when the target of an update or delete exists.
+ * It is the operation's own DELETE turned into a SELECT, so both look for the same key.
+ */
+export function buildRowLookup(
+  operation: RowUpdate | RowDelete,
+  context: EditContext,
+  dbType: EditDbType = 'postgresql'
+): ParameterizedQuery {
+  const { id, primaryKeys, originalRow } = operation
+  const { sql, params } = buildDelete({ type: 'delete', id, primaryKeys, originalRow }, context, {
+    ...DIALECTS[dbType],
+    supportsReturning: false
+  })
+  return { sql: sql.replace(/^DELETE/, 'SELECT 1'), params }
+}
+
+/**
  * Build a parameterized SQL query for an edit operation
  */
 export function buildQuery(

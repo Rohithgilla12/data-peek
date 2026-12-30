@@ -51,6 +51,18 @@ export interface QueryOptions {
   sessionId?: string
 }
 
+/** One statement of a transaction. */
+export interface TransactionStatement {
+  sql: string
+  params: unknown[]
+  /**
+   * Set when the statement must find its row. If it reports no affected rows and this query
+   * finds none either, the transaction is rolled back with `error`. The count alone is not
+   * enough, since a trigger that turns a delete into a soft delete also reports 0.
+   */
+  rowLookup?: { sql: string; params: unknown[]; error: string }
+}
+
 /**
  * A connection the caller holds open and drives itself, outside any pool.
  *
@@ -151,7 +163,7 @@ export interface DatabaseAdapter {
   /** Execute multiple statements in a transaction */
   executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }>
 
   /** Begin a stateful transaction for a specific session */

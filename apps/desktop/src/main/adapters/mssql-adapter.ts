@@ -35,7 +35,8 @@ import type {
   AdapterMultiQueryResult,
   ExplainResult,
   QueryOptions,
-  ReadOnlyQueryOptions
+  ReadOnlyQueryOptions,
+  TransactionStatement
 } from '../db-adapter'
 import { registerQuery, unregisterQuery } from '../query-tracker'
 import { toMSSQLConfig } from './mssql-client-config'
@@ -491,7 +492,7 @@ export class MSSQLAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     return withMSSQLTransaction(config, async (transaction) => {
       const results: Array<{ rowCount: number | null }> = []
@@ -516,6 +517,15 @@ export class MSSQLAdapter implements DatabaseAdapter {
 
         const result = await request.query(querySql)
         const affected = result.rowsAffected[0] ?? 0
+        // A trigger can add its own counts, and NOCOUNT removes them all. Only a list of zeros
+        // says that nothing was affected.
+        const counts = result.rowsAffected
+        if (stmt.rowLookup && counts.length > 0 && counts.every((count) => count === 0)) {
+          const lookup = new sql.Request(transaction)
+          stmt.rowLookup.params.forEach((value, i) => bindParameter(lookup, `p${i + 1}`, value))
+          const found = await lookup.query(stmt.rowLookup.sql)
+          if (found.recordset.length === 0) throw new Error(stmt.rowLookup.error)
+        }
         results.push({ rowCount: affected })
         rowsAffected += affected
       }
