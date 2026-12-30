@@ -1092,6 +1092,8 @@ export interface EditResult {
 export interface ParameterizedQuery {
   sql: string;
   params: unknown[];
+  /** The statement must be rolled back if it changes more than one row */
+  singleRow?: boolean;
 }
 
 /**

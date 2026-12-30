@@ -22,7 +22,8 @@ import type {
   LockInfo,
   DatabaseSizeInfo,
   SchemaIntelCheckId,
-  SchemaIntelReport
+  SchemaIntelReport,
+  ParameterizedQuery
 } from '@shared/index'
 import type {
   DatabaseAdapter,
@@ -360,7 +361,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: ParameterizedQuery[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     const db = this.getDb(config)
     try {
@@ -371,6 +372,11 @@ export class SQLiteAdapter implements DatabaseAdapter {
         for (const stmt of statements) {
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
+          if (stmt.singleRow && result.changes > 1) {
+            throw new Error(
+              'This key matches more than one row, as an integer and as text. Nothing was changed.'
+            )
+          }
           results.push({ rowCount: result.changes })
           rowsAffected += result.changes
         }

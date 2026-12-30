@@ -15,7 +15,8 @@ import type {
   LockInfo,
   DatabaseSizeInfo,
   SchemaIntelCheckId,
-  SchemaIntelReport
+  SchemaIntelReport,
+  ParameterizedQuery
 } from '@shared/index'
 
 /**
@@ -151,7 +152,7 @@ export interface DatabaseAdapter {
   /** Execute multiple statements in a transaction */
   executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: ParameterizedQuery[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }>
 
   /** Begin a stateful transaction for a specific session */

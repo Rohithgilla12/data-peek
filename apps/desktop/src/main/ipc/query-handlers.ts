@@ -338,6 +338,7 @@ export function registerQueryHandlers(): void {
       const validOperations: Array<{
         sql: string
         params: unknown[]
+        singleRow?: boolean
         preview: string
         opId: string
       }> = []
@@ -356,6 +357,7 @@ export function registerQueryHandlers(): void {
         validOperations.push({
           sql: query.sql,
           params: query.params,
+          singleRow: query.singleRow,
           preview: previewSql,
           opId: operation.id
         })
@@ -411,7 +413,11 @@ export function registerQueryHandlers(): void {
           return { success: true, data: result }
         }
 
-        const statements = validOperations.map((op) => ({ sql: op.sql, params: op.params }))
+        const statements = validOperations.map(({ sql, params, singleRow }) => ({
+          sql,
+          params,
+          singleRow
+        }))
         const txResult = await adapter.executeTransaction(config, statements)
 
         result.rowsAffected = txResult.rowsAffected
