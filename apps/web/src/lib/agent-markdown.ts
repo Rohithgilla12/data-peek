@@ -1,14 +1,13 @@
 import type { BlogPost, BlogPostMeta } from "./blog";
 import { faqs } from "./faqs";
-import { personal, pro, type TierShape } from "./pricing-tiers";
+import { free, type TierShape } from "./pricing-tiers";
 import type { CurrentRelease } from "./release";
-import { formatUsd, PRICES_AS_OF, PRO_PRICE_CENTS } from "./sale";
 import { SITE_CONFIG } from "./seo";
 
 const SITE = SITE_CONFIG.url;
 const DOCS = "https://docs.datapeek.dev";
 
-const SUMMARY = `data-peek is a fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, Microsoft SQL Server, SQLite, and ClickHouse (beta), available for macOS, Windows, and Linux. It is free for personal use with every feature unlocked; commercial use inside a for-profit team of two or more needs a Pro license, a single ${formatUsd(PRO_PRICE_CENTS)} payment that includes 12 months of updates on 3 devices. Its AI assistant runs on an existing Claude Code, Codex, or Antigravity subscription, on your own API key, or on a local Ollama model. Queries run directly from your machine to your database, credentials live in the OS keychain, and there is no telemetry. The source is MIT-licensed on GitHub.`;
+const SUMMARY = `data-peek is a fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, Microsoft SQL Server, SQLite, and ClickHouse (beta), available for macOS, Windows, and Linux. It is free for personal and commercial use, with every feature unlocked and no license key. Its AI assistant runs on an existing Claude Code, Codex, or Antigravity subscription, on your own API key, or on a local Ollama model. Queries run directly from your machine to your database, credentials live in the OS keychain, and there is no telemetry. The source is MIT-licensed on GitHub.`;
 
 type PageLink = { title: string; url: string; note: string };
 
@@ -29,7 +28,7 @@ const KEY_PAGES: { section: string; links: PageLink[] }[] = [
       {
         title: "Pricing",
         url: `${SITE}/pricing.md`,
-        note: "Personal (free) and Pro tiers, and what counts as commercial use",
+        note: "Free for personal and commercial use, with optional sponsorship",
       },
       {
         title: "AI on your Claude Code subscription",
@@ -39,7 +38,7 @@ const KEY_PAGES: { section: string; links: PageLink[] }[] = [
       {
         title: "Students and open source",
         url: `${SITE}/community`,
-        note: "Free licenses for students, educators, and OSS contributors",
+        note: "Free for students, educators, and OSS contributors, like everyone else",
       },
     ],
   },
@@ -128,11 +127,8 @@ function releaseLine(release: CurrentRelease): string {
 }
 
 function tierMarkdown(tier: TierShape): string {
-  const price = tier.priceMeta
-    ? `${tier.price} (${tier.priceMeta})`
-    : tier.price;
   return [
-    `### ${tier.name}: ${price}`,
+    `### ${tier.name}: ${tier.price}`,
     "",
     tier.tagline,
     "",
@@ -144,11 +140,9 @@ function pricingSection(): string {
   return [
     "## How much does data-peek cost?",
     "",
-    `Prices in US dollars, as of ${PRICES_AS_OF}. Nothing renews automatically.`,
+    "Nothing. data-peek is free for personal and commercial use, in every version. Sponsorship at https://github.com/sponsors/Rohithgilla12 is optional.",
     "",
-    tierMarkdown(personal),
-    "",
-    tierMarkdown({ ...pro, oldPrice: undefined, badge: undefined }),
+    tierMarkdown(free),
   ].join("\n");
 }
 

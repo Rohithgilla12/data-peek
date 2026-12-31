@@ -13,7 +13,7 @@ import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 const seoMetadata = generateSeoMetadata({
   title: "data-peek | Fast PostgreSQL Client for Developers",
   description:
-    "A lightning-fast SQL client with AI that runs on your Claude Code, Codex, or Antigravity subscription. Query, explore, and edit PostgreSQL, MySQL, SQL Server, and SQLite, and query ClickHouse (beta). Free for personal use.",
+    "A lightning-fast SQL client with AI that runs on your Claude Code, Codex, or Antigravity subscription. Query, explore, and edit PostgreSQL, MySQL, SQL Server, and SQLite, and query ClickHouse (beta). Free for personal and commercial use.",
   keywords: [
     "PostgreSQL client",
     "MySQL client",

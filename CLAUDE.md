@@ -52,7 +52,7 @@ src/main/               # Electron main process (Node.js)
     mssql-adapter.ts    # Microsoft SQL Server implementation
     sqlite-adapter.ts   # SQLite implementation
     clickhouse-adapter.ts # ClickHouse implementation (beta)
-  license-service.ts    # License validation and management
+  license-service.ts    # Existing Pro licenses (nothing requires one)
   menu.ts               # Native menu configuration
   context-menu.ts       # Right-click context menus
   window-state.ts       # Window state persistence
@@ -100,7 +100,7 @@ Zustand stores in `src/renderer/src/stores/`:
 - `tab-store.ts` - Multiple editor tabs
 - `edit-store.ts` - Pending inline edits (insert/update/delete)
 - `ddl-store.ts` - Table designer state (columns, constraints, indexes)
-- `license-store.ts` - License status and activation
+- `license-store.ts` - Status of an existing Pro license
 - `saved-queries-store.ts` - Bookmarked SQL queries
 
 ## Tech Stack
@@ -134,7 +134,7 @@ Zustand stores in `src/renderer/src/stores/`:
 
 5. **Schema Caching**: Schema info is fetched once per connection and stored in Zustand.
 
-6. **Licensing**: Commercial use requires license activation via `apps/web` API. Personal use is free.
+6. **Licensing**: data-peek is free for personal and commercial use. Never gate a feature or prompt for a purchase. The license service and the `apps/web` license API stay only for people who already bought a Pro license and for app versions already installed.
 
 7. **Feature Documentation**: When adding a new feature, update all three locations:
    - `README.md` - Add to the appropriate Features section

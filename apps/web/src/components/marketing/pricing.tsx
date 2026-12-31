@@ -1,18 +1,7 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
-import { useSaleShown } from "@/hooks/use-sale-shown";
-import {
-  BLACK_FRIDAY,
-  formatUsd,
-  formatAsOf,
-  PRICES_AS_OF,
-  PRO_PRICE_CENTS,
-  saleLastDay,
-  salePriceCents,
-} from "@/lib/sale";
-import { personal, pro, type TierShape } from "@/lib/pricing-tiers";
+import { free } from "@/lib/pricing-tiers";
+
+const SPONSOR_URL = "https://github.com/sponsors/Rohithgilla12";
 
 function Check() {
   return (
@@ -26,115 +15,7 @@ function Check() {
   );
 }
 
-function Tier({
-  tier,
-  featured,
-  children,
-}: {
-  tier: TierShape;
-  featured?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="flex flex-col p-8"
-      style={{
-        border: "1px solid var(--n-line)",
-        background: featured ? "var(--n-bg-raised)" : "var(--n-bg-sunken)",
-      }}
-    >
-      <div className="flex items-baseline justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[13px] uppercase tracking-[0.16em] text-[var(--n-fg)]">
-            {tier.name}
-          </h3>
-          {tier.badge && (
-            <span
-              className="text-[10px] uppercase tracking-[0.14em] h-5 px-1.5 inline-flex items-center"
-              style={{
-                background: "var(--n-accent)",
-                color: "var(--n-accent-ink)",
-              }}
-            >
-              {tier.badge}
-            </span>
-          )}
-        </div>
-        <div className="text-right tabular-nums">
-          {tier.oldPrice && (
-            <span className="mr-2 text-[13px] text-[var(--n-fg-faint)] line-through">
-              {tier.oldPrice}
-            </span>
-          )}
-          <span className="text-[32px] leading-none text-[var(--n-fg)]">
-            {tier.price}
-          </span>
-          {tier.priceMeta && (
-            <span className="ml-1 text-[12px] text-[var(--n-fg-muted)]">
-              {tier.priceMeta}
-            </span>
-          )}
-        </div>
-      </div>
-
-      <p className="mt-3 text-[13px] text-[var(--n-fg-muted)]">
-        {tier.tagline}
-      </p>
-
-      <ul className="mt-6 space-y-2.5 flex-1">
-        {tier.features.map((f) => (
-          <li
-            key={f}
-            className="flex items-start gap-3 text-[13px] text-[var(--n-fg)]"
-          >
-            <Check />
-            <span className="leading-[1.55]">{f}</span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-8">{children}</div>
-    </div>
-  );
-}
-
-function ProCheckoutButton() {
-  const [loading, setLoading] = useState(false);
-
-  const go = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/checkout", { method: "POST" });
-      const data = await res.json();
-      if (data.checkout_url) window.location.href = data.checkout_url;
-      else setLoading(false);
-    } catch {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <button
-      onClick={go}
-      disabled={loading}
-      className="w-full h-11 inline-flex items-center justify-center text-[13px] font-medium disabled:opacity-60"
-      style={{ background: "var(--n-accent)", color: "var(--n-accent-ink)" }}
-    >
-      {loading ? "Opening checkout…" : "Get Pro license →"}
-    </button>
-  );
-}
-
-const proOnSale: TierShape = {
-  ...pro,
-  price: formatUsd(salePriceCents(PRO_PRICE_CENTS)),
-  oldPrice: formatUsd(PRO_PRICE_CENTS),
-  badge: `Black Friday · ${BLACK_FRIDAY.percentOff}% off`,
-};
-
 export function Pricing() {
-  const saleShown = useSaleShown();
-
   return (
     <section id="pricing" className="relative">
       <div className="mx-auto max-w-[1240px] px-5 sm:px-8 py-24 sm:py-32">
@@ -147,89 +28,103 @@ export function Pricing() {
               Free for personal use.
               <br />
               <span className="text-[var(--n-fg-muted)]">
-                Pay once a year for work.
+                Free for work, too.
               </span>
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-[14px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[48ch]">
-              One payment gets you a year of updates. After that, the version
-              you have keeps working forever, and you buy again only when you
-              want newer releases. Nothing renews automatically. The price
-              covers the Apple developer fee, code signing, email, and the
-              licence servers.
+              Use data-peek at your company, for clients, or on a side project.
+              There is nothing to buy and no license key to enter, and that goes
+              for every version, including the ones already released.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Tier tier={personal}>
+          <div
+            className="flex flex-col p-8"
+            style={{
+              border: "1px solid var(--n-line)",
+              background: "var(--n-bg-raised)",
+            }}
+          >
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-[13px] uppercase tracking-[0.16em] text-[var(--n-fg)]">
+                {free.name}
+              </h3>
+              <span className="text-[32px] leading-none tabular-nums text-[var(--n-fg)]">
+                {free.price}
+              </span>
+            </div>
+            <p className="mt-3 text-[13px] text-[var(--n-fg-muted)]">
+              {free.tagline}
+            </p>
+            <ul className="mt-6 space-y-2.5 flex-1">
+              {free.features.map((f) => (
+                <li
+                  key={f}
+                  className="flex items-start gap-3 text-[13px] text-[var(--n-fg)]"
+                >
+                  <Check />
+                  <span className="leading-[1.55]">{f}</span>
+                </li>
+              ))}
+            </ul>
             <Link
               href="/download"
-              className="w-full h-11 inline-flex items-center justify-center text-[13px] text-[var(--n-fg)]"
-              style={{ border: "1px solid var(--n-line)" }}
+              className="mt-8 w-full h-11 inline-flex items-center justify-center text-[13px] font-medium"
+              style={{
+                background: "var(--n-accent)",
+                color: "var(--n-accent-ink)",
+              }}
             >
               Download — free
             </Link>
-          </Tier>
-          <Tier tier={saleShown ? proOnSale : pro} featured>
-            <ProCheckoutButton />
-            {saleShown && (
-              <p className="mt-3 text-center text-[11.5px] text-[var(--n-fg-muted)]">
-                Code {BLACK_FRIDAY.code} is applied at checkout, until{" "}
-                {saleLastDay} (Pacific time).
-              </p>
-            )}
-          </Tier>
-        </div>
-
-        <p className="mt-4 text-[11.5px] text-[var(--n-fg-faint)]">
-          Prices in US dollars, as of{" "}
-          <time dateTime={PRICES_AS_OF}>{formatAsOf(PRICES_AS_OF)}</time>.
-        </p>
-
-        {/* Honor system */}
-        <div
-          className="mt-10 grid grid-cols-1 md:grid-cols-[1fr_auto] items-center gap-6 p-6"
-          style={{ border: "1px solid var(--n-line-soft)" }}
-        >
-          <div>
-            <div className="text-[11px] uppercase tracking-[0.16em] text-[var(--n-fg-faint)]">
-              Honor system
-            </div>
-            <p className="mt-2 text-[13px] leading-[1.6] text-[var(--n-fg-muted)] max-w-[80ch]">
-              No DRM, no license-server shakedowns. If you&apos;re a solo
-              founder, student, educator, or contributor to OSS — it&apos;s
-              free, no questions.{" "}
-              <Link
-                href="https://x.com/gillarohith"
-                target="_blank"
-                className="text-[var(--n-fg)] underline underline-offset-4 decoration-[var(--n-line)]"
-              >
-                DM @gillarohith
-              </Link>{" "}
-              for a license.
-            </p>
           </div>
-          <div className="flex gap-3 text-[11px] text-[var(--n-fg-muted)]">
-            <Link
-              href="https://github.com/Rohithgilla12/data-peek"
-              target="_blank"
-              className="h-8 px-3 inline-flex items-center gap-2 hover:text-[var(--n-fg)]"
-              style={{ border: "1px solid var(--n-line-soft)" }}
-            >
-              MIT source
-            </Link>
-            <Link
-              href="https://github.com/sponsors/Rohithgilla12"
-              target="_blank"
-              className="h-8 px-3 inline-flex items-center gap-2 hover:text-[var(--n-fg)]"
-              style={{ border: "1px solid var(--n-line-soft)" }}
-            >
+
+          <div
+            className="flex flex-col p-8"
+            style={{
+              border: "1px solid var(--n-line)",
+              background: "var(--n-bg-sunken)",
+            }}
+          >
+            <h3 className="text-[13px] uppercase tracking-[0.16em] text-[var(--n-fg)]">
               Sponsor
-            </Link>
+            </h3>
+            <p className="mt-3 flex-1 text-[13px] leading-[1.65] text-[var(--n-fg-muted)]">
+              Entirely optional. One person maintains data-peek, and sponsorship
+              helps cover the Apple developer fee, code signing, the domain, and
+              hosting. It unlocks nothing, because nothing is locked.
+            </p>
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Link
+                href={SPONSOR_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-11 inline-flex items-center justify-center text-[13px] text-[var(--n-fg)]"
+                style={{ border: "1px solid var(--n-line)" }}
+              >
+                Sponsor on GitHub
+              </Link>
+              <Link
+                href="https://github.com/Rohithgilla12/data-peek"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-11 inline-flex items-center justify-center text-[13px] text-[var(--n-fg)]"
+                style={{ border: "1px solid var(--n-line)" }}
+              >
+                MIT source
+              </Link>
+            </div>
           </div>
         </div>
+
+        <p className="mt-6 text-[12px] leading-[1.6] text-[var(--n-fg-muted)]">
+          Already bought a Pro license? Thank you. Your app keeps working and
+          you never need to renew.
+        </p>
       </div>
     </section>
   );

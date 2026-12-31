@@ -7,7 +7,7 @@ import { LicenseDashboardClient } from "./dashboard-client";
 export const metadata: Metadata = generateSeoMetadata({
   title: "License dashboard",
   description:
-    "See the devices using your data-peek Pro license and free up activation slots.",
+    "See the devices using a data-peek Pro license you already have, and remove old ones.",
   path: "/dashboard",
   noindex: true,
 });
@@ -26,9 +26,10 @@ export default function DashboardPage() {
               Manage your license.
             </h1>
             <p className="mt-4 text-[13px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[72ch]">
-              Your license key is all you need here. Reinstalling your OS
-              registers the app as a new device, so remove the old entry to free
-              its slot.
+              data-peek is free for personal and commercial use, so you no
+              longer need a license to use it. If you bought one earlier, enter
+              your key here to see the devices it is active on and remove any
+              you no longer use.
             </p>
             <div className="mt-10">
               <LicenseDashboardClient />

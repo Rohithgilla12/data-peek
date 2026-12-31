@@ -109,12 +109,12 @@ const faqs = [
     question:
       "Our team already pays for Claude Code. How does everyone use it?",
     answer:
-      "Each person installs data-peek, signs in to Claude Code on their own machine, and clicks Use Claude. There's no shared key to create, store, or rotate. Using data-peek commercially in a for-profit team of two or more needs a Pro licence.",
+      "Each person installs data-peek, signs in to Claude Code on their own machine, and clicks Use Claude. There's no shared key to create, store, or rotate. data-peek itself is free to use at work.",
   },
   {
     question: "Does it cost extra?",
     answer:
-      "No. AI is free for personal use and included in Pro. On Claude Code it draws on the plan you already have, within that plan's usage limits.",
+      "No. data-peek is free, AI included. On Claude Code it draws on the plan you already have, within that plan's usage limits.",
   },
   {
     question: "What does Claude see from my database?",
@@ -420,8 +420,8 @@ export default function ClaudeCodeSubscriptionPage() {
             Put the plan you already pay for to work on your database.
           </h2>
           <p className="mt-3 text-[13px] leading-[1.65] text-[var(--n-fg-muted)] max-w-[60ch]">
-            data-peek is free for personal use, and the source is MIT-licensed
-            on GitHub.
+            data-peek is free for personal and commercial use, and the source is
+            MIT-licensed on GitHub.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link

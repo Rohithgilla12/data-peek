@@ -8,13 +8,12 @@ import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 const seoMetadata = generateSeoMetadata({
   title: "Pricing",
   description:
-    "data-peek is free for personal use. Pro for commercial use is one $29 payment for a year of updates on 3 devices. Your version keeps working forever, and nothing renews automatically.",
+    "data-peek is free for personal and commercial use, with every feature included and no license key. Sponsorship is optional.",
   keywords: [
     "data-peek pricing",
-    "data-peek license",
-    "database client pricing",
-    "SQL client license",
-    "buy data-peek",
+    "free SQL client",
+    "free database client",
+    "free SQL client for commercial use",
   ],
   path: "/pricing",
 });

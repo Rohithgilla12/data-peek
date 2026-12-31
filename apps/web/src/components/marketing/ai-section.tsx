@@ -105,8 +105,8 @@ export function AiSection() {
 
         <p className="mt-6 text-[12px] text-[var(--n-fg-faint)]">
           AI-written reads run on their own unless the AI flags them for review.
-          Writes always wait for you. AI is free for personal use and included
-          in Pro, and data-peek never proxies your prompts.{" "}
+          Writes always wait for you. AI is included for free, and data-peek
+          never proxies your prompts.{" "}
           <Link
             href="https://docs.datapeek.dev/docs/features/ai-assistant"
             target="_blank"

@@ -120,7 +120,7 @@ export const Outro: React.FC<OutroProps> = ({ version }) => {
               color: brand.textSecondary,
             }}
           >
-            Free for personal use. No account. No telemetry.
+            Free for personal and commercial use. No account. No telemetry.
           </span>
           <span
             style={{

@@ -1,25 +1,19 @@
-# Commercial Use License
+# Commercial use
 
-While the source code is [MIT licensed](LICENSE), pre-built binaries require a license
-for commercial use. Commercial use is defined as using data-peek for
-revenue-generating or work-related activities within a for-profit organization
-of two or more people.
+data-peek is free for commercial use. You can use the pre-built app at a company
+of any size, for freelance clients, and for agency work, with every feature
+included. There is nothing to buy and no license key to enter.
 
-## Free Use (No License Required)
+This covers every version of the pre-built app, including versions released
+before this change. The source code is [MIT licensed](LICENSE), as it always was.
 
-- Personal projects and learning
-- Open source contributors
-- Students and educators
-- Registered non-profit organizations
-- Solo founders (company of one)
+## If you already have a Pro license
 
-## License Required
+Thank you for supporting the project. Your app keeps working, updates stay free,
+and there is nothing to renew.
 
-- Developers at companies with 2+ people
-- Freelancers billing clients
-- Agencies using for client work
+## Supporting data-peek
 
-This licensing model is inspired by Yaak and other sustainable indie software
-projects that balance open source values with sustainable development.
-
-Learn more at https://www.datapeek.dev/pricing
+Sponsorship is optional and unlocks nothing, because nothing is locked. It helps
+cover code signing, the domain, and hosting:
+https://github.com/sponsors/Rohithgilla12

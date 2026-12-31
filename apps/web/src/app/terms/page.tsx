@@ -31,7 +31,7 @@ export default function TermsPage() {
           </h1>
 
           <p className="text-sm text-(--color-text-muted) mb-8">
-            Last updated: December 3, 2025
+            Last updated: December 31, 2026
           </p>
 
           <div className="prose prose-invert prose-zinc max-w-none space-y-8">
@@ -59,24 +59,19 @@ export default function TermsPage() {
               <div className="space-y-4 text-(--color-text-secondary) leading-relaxed">
                 <p>
                   <strong className="text-(--color-text-primary)">
-                    Free Version:
+                    Free for any use:
                   </strong>{" "}
-                  data-peek is free for personal, non-commercial use. You may
-                  use the free version on unlimited devices for personal
-                  projects.
+                  data-peek is free for personal and commercial use. You may use
+                  any version, on unlimited devices, at home, at work, and for
+                  clients. No license key is required.
                 </p>
                 <p>
                   <strong className="text-(--color-text-primary)">
-                    Pro License:
+                    Existing Pro licenses:
                   </strong>{" "}
-                  Commercial use requires a valid Pro license. Each Pro license
-                  allows activation on up to 3 devices and includes 1 year of
-                  software updates from the date of purchase.
-                </p>
-                <p>
-                  After the update period expires, you may continue using the
-                  version you have, but new updates will require a license
-                  renewal.
+                  Pro licenses are no longer required. If you already have one,
+                  it stays on record, your app keeps working with all updates,
+                  and there is nothing to renew.
                 </p>
               </div>
             </section>
@@ -173,8 +168,9 @@ export default function TermsPage() {
                 8. Refund Policy
               </h2>
               <p className="text-(--color-text-secondary) leading-relaxed">
-                We offer refunds within 14 days of purchase if you are not
-                satisfied with the software. Contact us at{" "}
+                If you bought a Pro license, we offer refunds within 14 days of
+                purchase if you are not satisfied with the software. Contact us
+                at{" "}
                 <a
                   href="mailto:hello@datapeek.dev"
                   className="text-(--color-accent) hover:underline"

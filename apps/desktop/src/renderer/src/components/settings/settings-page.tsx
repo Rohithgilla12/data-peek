@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowLeftIcon, MonitorIcon, MoonIcon, SunIcon } from '@/components/icons'
 import { Button, Input, Switch, cn, keys } from '@data-peek/ui'
@@ -206,36 +207,30 @@ function HistorySection() {
 
 function LicenseSection() {
   const status = useLicenseStore((s) => s.status)
+  const checkLicense = useLicenseStore((s) => s.checkLicense)
   const openSettingsModal = useLicenseStore((s) => s.openSettingsModal)
-  const openActivationModal = useLicenseStore((s) => s.openActivationModal)
-  const isPersonal = !status || status.type === 'personal'
-  const expired = status?.daysUntilExpiry != null && status.daysUntilExpiry <= 0
+  const hasProLicense = status !== null && status.type !== 'personal'
+
+  useEffect(() => {
+    checkLicense()
+  }, [checkLicense])
 
   return (
     <SettingsGroup title="Status">
       <SettingRow
-        label={isPersonal ? 'Personal use (free)' : `${status.type} license`}
-        description={
-          isPersonal
-            ? 'Free for personal projects. Commercial use needs a license.'
-            : (status.email ?? undefined)
-        }
-      >
-        <div className="flex items-center gap-3">
-          {!isPersonal && (
-            <span className={cn('text-xs', expired ? 'text-warning' : 'text-success')}>
-              {expired ? 'Expired' : 'Active'}
-            </span>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={isPersonal ? openActivationModal : openSettingsModal}
-          >
-            {isPersonal ? 'Activate license' : 'Manage license'}
+        label="Free for personal and commercial use"
+        description="Every feature is included. No license needed."
+      />
+      {hasProLicense && (
+        <SettingRow
+          label="Pro license"
+          description="Thank you for supporting data-peek. There is nothing to renew."
+        >
+          <Button size="sm" variant="outline" onClick={openSettingsModal}>
+            View license
           </Button>
-        </div>
-      </SettingRow>
+        </SettingRow>
+      )}
     </SettingsGroup>
   )
 }

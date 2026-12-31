@@ -9,19 +9,17 @@ import {
   GraduationCap,
   Code2,
   Heart,
-  Mail,
+  Download,
   Check,
   ArrowRight,
   Github,
-  BookOpen,
-  Users,
 } from "lucide-react";
 import { generateMetadata as generateSeoMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = generateSeoMetadata({
   title: "Free for Students & Open Source",
   description:
-    "data-peek is free for students, educators, and open source developers. Get a free Pro license — just send us an email.",
+    "data-peek is free for students, educators, and open source developers, with every feature included. No license, no email, no verification.",
   keywords: [
     "free database client students",
     "free SQL editor students",
@@ -81,7 +79,7 @@ export default function CommunityPage() {
             className="mb-4 sm:mb-6 text-xs sm:text-sm"
           >
             <Heart className="w-3 h-3 sm:w-3.5 sm:h-3.5 mr-1 sm:mr-1.5" />
-            Free Pro License
+            Free for everyone
           </Badge>
 
           <h1
@@ -99,14 +97,14 @@ export default function CommunityPage() {
             We believe great tools should be accessible to everyone.
             <br className="hidden sm:block" />
             <span className="sm:hidden"> </span>
-            If you&apos;re a student or building open source, data-peek Pro is
-            on us.
+            data-peek is free for personal and commercial use, so there is
+            nothing to apply for. Download it and start.
           </p>
 
           <Button size="lg" asChild>
-            <Link href="mailto:hello@datapeek.dev?subject=Free%20Pro%20License%20Request">
-              <Mail className="w-4 h-4" />
-              Email us for a free license
+            <Link href="/download">
+              <Download className="w-4 h-4" />
+              Download data-peek
             </Link>
           </Button>
         </section>
@@ -175,14 +173,14 @@ export default function CommunityPage() {
             </h2>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
               {[
-                "Full Pro license",
                 "All features unlocked",
+                "No license key needed",
                 "PostgreSQL, MySQL, SQL Server, SQLite, ClickHouse",
                 "Unlimited connections",
                 "AI on your Claude Code / Codex plan",
                 "All future updates",
-                "Commercial use at school/OSS",
-                "3 device activations",
+                "Use it at school, for OSS, and at work",
+                "Install it on every machine you use",
               ].map((feature) => (
                 <li key={feature} className="flex items-center gap-2 sm:gap-3">
                   <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-(--color-accent)/10 flex items-center justify-center flex-shrink-0">
@@ -197,63 +195,6 @@ export default function CommunityPage() {
           </div>
         </section>
 
-        {/* How to Get It */}
-        <section className="max-w-3xl mx-auto px-4 sm:px-6 mb-12 sm:mb-20">
-          <h2
-            className="text-lg sm:text-xl font-medium mb-4 sm:mb-6 text-center"
-            style={{ fontFamily: "var(--font-display)" }}
-          >
-            How to get your free license
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-            {[
-              {
-                step: "01",
-                icon: Mail,
-                title: "Send an email",
-                description: "Email hello@datapeek.dev with a brief intro.",
-              },
-              {
-                step: "02",
-                icon: BookOpen,
-                title: "Tell us about yourself",
-                description: "Share your school, project, or GitHub profile.",
-              },
-              {
-                step: "03",
-                icon: Users,
-                title: "Get your license",
-                description:
-                  "We'll send you a Pro license key, usually within 24 hours.",
-              },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="rounded-xl sm:rounded-2xl bg-(--color-surface) border border-(--color-border) p-4 sm:p-6 text-center"
-              >
-                <span
-                  className="text-xs text-(--color-accent) mb-2 block"
-                  style={{ fontFamily: "var(--font-mono)" }}
-                >
-                  {item.step}
-                </span>
-                <div className="w-10 h-10 rounded-xl bg-(--color-accent)/10 flex items-center justify-center mx-auto mb-3">
-                  <item.icon className="w-5 h-5 text-(--color-accent)" />
-                </div>
-                <h3
-                  className="text-sm font-medium mb-1.5"
-                  style={{ fontFamily: "var(--font-display)" }}
-                >
-                  {item.title}
-                </h3>
-                <p className="text-xs text-(--color-text-muted)">
-                  {item.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* CTA Section */}
         <section className="max-w-3xl mx-auto px-4 sm:px-6">
           <div className="rounded-xl sm:rounded-2xl bg-gradient-to-r from-(--color-accent)/10 to-transparent border border-(--color-accent)/20 p-5 sm:p-8 text-center">
@@ -264,14 +205,14 @@ export default function CommunityPage() {
               Ready to get started?
             </h2>
             <p className="text-xs sm:text-sm text-(--color-text-secondary) mb-4 sm:mb-6">
-              Just send us an email. No forms, no verification hoops. We&apos;ll
-              hook you up.
+              No forms and no verification hoops. Install it and connect to a
+              database.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <Button asChild>
-                <Link href="mailto:hello@datapeek.dev?subject=Free%20Pro%20License%20Request">
-                  <Mail className="w-4 h-4" />
-                  Email us
+                <Link href="/download">
+                  <Download className="w-4 h-4" />
+                  Download
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </Button>

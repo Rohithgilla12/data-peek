@@ -47,7 +47,7 @@ const ALTERNATIVES = {
       {
         question: "Is data-peek free?",
         answer:
-          "data-peek is free for personal use, and its source is available under the MIT licence. Commercial use requires a licence.",
+          "Yes. data-peek is free for personal and commercial use, and its source is available under the MIT licence.",
       },
       {
         question: "Does data-peek only support PostgreSQL?",
@@ -93,7 +93,7 @@ const ALTERNATIVES = {
       },
       {
         feature: "Price",
-        datapeek: "Free (personal)",
+        datapeek: "Free",
         alternative: "Free",
         datapeekWins: false,
       },
@@ -137,7 +137,7 @@ const ALTERNATIVES = {
       {
         question: "Is data-peek open source?",
         answer:
-          "Yes, the source is available under the MIT licence. It is free for personal use; commercial use requires a licence.",
+          "Yes, the source is available under the MIT licence. The app is free for personal and commercial use.",
       },
       {
         question: "Is data-peek built on Java like DBeaver?",
@@ -178,7 +178,7 @@ const ALTERNATIVES = {
       },
       {
         feature: "Price",
-        datapeek: "Free (personal)",
+        datapeek: "Free",
         alternative: "Free (Community)",
         datapeekWins: false,
       },
@@ -190,9 +190,9 @@ const ALTERNATIVES = {
     name: "TablePlus",
     title: "data-peek vs TablePlus",
     description:
-      "A similar speed-first philosophy, in an open-source client that is free for personal use. Here is how data-peek and TablePlus compare.",
+      "A similar speed-first philosophy, in an open-source client that is free for personal and commercial use. Here is how data-peek and TablePlus compare.",
     intro:
-      "TablePlus is a polished, fast, native client with a devoted following, and it earns it — the experience is smooth and it supports a wide range of databases. data-peek shares the same speed-and-minimalism philosophy, with two differences: it is open source under the MIT licence, and it is free for personal use. TablePlus, in turn, is a native app that starts faster, supports more database engines, and has a longer, more battle-tested track record.",
+      "TablePlus is a polished, fast, native client with a devoted following, and it earns it — the experience is smooth and it supports a wide range of databases. data-peek shares the same speed-and-minimalism philosophy, with two differences: it is open source under the MIT licence, and it is free for personal and commercial use. TablePlus, in turn, is a native app that starts faster, supports more database engines, and has a longer, more battle-tested track record.",
     whenAltTitle: "When TablePlus is the better fit",
     whenAlt: [
       "You want a native app with the fastest possible cold start.",
@@ -204,7 +204,7 @@ const ALTERNATIVES = {
     whenUs: [
       "You want an open-source client you can read, fork, and trust.",
       "You want a built-in AI assistant for writing and explaining SQL that runs on your Claude Code or Codex plan, or on your own key.",
-      "You are working across PostgreSQL, MySQL, SQL Server, or SQLite and want them free for personal use.",
+      "You are working across PostgreSQL, MySQL, SQL Server, or SQLite and want them free for personal and commercial use.",
     ],
     migration:
       "Switching is low-friction: data-peek connects with the same connection details you use in TablePlus, and your data is never touched. Install it, add your connections, and try it alongside TablePlus before deciding.",
@@ -212,7 +212,7 @@ const ALTERNATIVES = {
       {
         question: "Is data-peek really free when TablePlus is paid?",
         answer:
-          "data-peek is free for personal use and open source under the MIT licence. TablePlus uses a one-time paid licence for its full version. For commercial use, data-peek requires a licence.",
+          "Yes. data-peek is free for personal and commercial use, and open source under the MIT licence. TablePlus uses a one-time paid licence for its full version.",
       },
       {
         question: "Does data-peek support as many databases as TablePlus?",
@@ -222,7 +222,7 @@ const ALTERNATIVES = {
       {
         question: "What does data-peek add over TablePlus?",
         answer:
-          "An open-source codebase under the MIT licence, and free personal use. Both apps include an AI assistant; data-peek's is schema-aware and runs on the Claude Code, Codex, or Antigravity subscription you already have, or on your own API key.",
+          "An open-source codebase under the MIT licence, and an app that is free for personal and commercial use. Both apps include an AI assistant; data-peek's is schema-aware and runs on the Claude Code, Codex, or Antigravity subscription you already have, or on your own API key.",
       },
       {
         question: "Can I run both?",
@@ -245,7 +245,7 @@ const ALTERNATIVES = {
       },
       {
         feature: "Price",
-        datapeek: "Free (personal)",
+        datapeek: "Free",
         alternative: "From $99 one-time",
         datapeekWins: true,
       },
@@ -530,9 +530,9 @@ export default async function CompareDetailPage({ params }: ComparePageProps) {
                   See for yourself.
                 </h2>
                 <p className="text-base sm:text-lg text-(--color-text-muted) mb-10 font-mono max-w-xl mx-auto leading-relaxed">
-                  data-peek is free for personal use and installs in seconds.
-                  Point it at your database and see how a fast, focused client
-                  feels.
+                  data-peek is free for personal and commercial use and installs
+                  in seconds. Point it at your database and see how a fast,
+                  focused client feels.
                 </p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
                   <Button

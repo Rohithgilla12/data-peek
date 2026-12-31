@@ -94,7 +94,7 @@ The thing I kept running into: I'd debug a tricky production issue, figure it ou
 
 **Tech note** — only the focused cell loads Monaco. Unfocused cells render as static `<pre>`. Notebooks with 20+ cells don't become sluggish.
 
-**Pricing** — free for personal use, $29 one-time for commercial.
+**Pricing** — free for personal and commercial use.
 
 Website: https://datapeek.dev
 GitHub: https://github.com/Rohithgilla12/data-peek
@@ -167,7 +167,7 @@ Key things in this release:
 
 I wrote about the implementation decisions in more depth on the blog: [link].
 
-data-peek is free for personal use, $29 one-time for commercial. macOS, Windows, Linux.
+data-peek is free for personal and commercial use. macOS, Windows, Linux.
 
 datapeek.dev
 ```

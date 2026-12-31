@@ -165,12 +165,11 @@ The [docs](https://docs.datapeek.dev/docs) cover every feature in depth.
 
 ## Pricing
 
-The source is MIT licensed. The pre-built app is **free for personal use**: side projects, learning, open source, students, educators, non-profits, and solo founders, with every feature included. Using it at a for-profit company of two or more people, or as a freelancer or agency billing clients, needs a [Pro licence](https://www.datapeek.dev/pricing). Details are in [COMMERCIAL-USE.md](COMMERCIAL-USE.md), and the source licence is in [LICENSE](LICENSE). To see which devices use your licence, or free a slot after reinstalling your OS, enter your key at [datapeek.dev/dashboard](https://www.datapeek.dev/dashboard).
+data-peek is **free for personal and commercial use**, with every feature included and no licence key. The source is MIT licensed ([LICENSE](LICENSE)), and the pre-built app is free at work, for clients, and for agencies too ([COMMERCIAL-USE.md](COMMERCIAL-USE.md)).
 
-data-peek is a single-maintainer project, and two commitments in [SUSTAINABILITY.md](SUSTAINABILITY.md) say so up front:
+If you bought a Pro licence before this, thank you: your app keeps working and there is nothing to renew. You can still see or remove its devices at [datapeek.dev/dashboard](https://www.datapeek.dev/dashboard).
 
-- **No kill switch.** If the licence server ever goes away, your activated version keeps working forever, offline.
-- **Dormancy pledge.** After 12 months of maintainer inactivity, the commercial-licence requirement is waived for every released version.
+data-peek is a single-maintainer project. [SUSTAINABILITY.md](SUSTAINABILITY.md) says what happens if it ever stops being maintained: the app doesn't need our servers to run, and anyone can build the MIT source.
 
 ## Contributing
 

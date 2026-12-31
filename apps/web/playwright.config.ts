@@ -25,7 +25,7 @@ import { defineConfig, devices } from "@playwright/test";
  * `playwright (web)` job.
  *
  * CI passes placeholder credentials. They exist only because the production build
- * needs them non-empty — three API routes construct a DodoPayments client at module
+ * needs them non-empty — two API routes construct a DodoPayments client at module
  * scope and Next collects page data for them at build time. The Clerk placeholders in
  * particular are never validated at request time, because middleware no longer runs
  * on public routes; before that change a bogus key made Clerk return 400 for every
@@ -64,7 +64,7 @@ export default defineConfig({
     // test is worse than none. The built output is also the truer target.
     //
     // Note this build needs a handful of env vars merely to be non-empty:
-    // /api/checkout, /api/customer-portal and /api/webhooks/dodo construct a
+    // /api/customer-portal and /api/webhooks/dodo construct a
     // DodoPayments client at module scope, and Next collects page data for those
     // routes at build time. Locally `.env` covers it; CI passes obvious placeholders.
     //

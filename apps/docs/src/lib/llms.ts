@@ -6,7 +6,7 @@ import { DOCS_CONFIG, markdownUrl } from "./seo";
 type DocsPage = InferPageType<typeof source>;
 
 const SUMMARY =
-  "data-peek is a free-for-personal-use desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta), for macOS, Windows, and Linux.";
+  "data-peek is a free (for personal and commercial use) desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta), for macOS, Windows, and Linux.";
 
 export function markdownResponse(body: string, status = 200): Response {
   return new Response(body, {

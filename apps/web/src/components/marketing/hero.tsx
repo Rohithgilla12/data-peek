@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { MotionLoop } from "./motion-loop";
-import { ProPrice } from "./pro-price";
 
 export function Hero() {
   return (
@@ -66,16 +65,6 @@ export function Hero() {
                 Download — free
                 <span aria-hidden className="text-[var(--n-accent-ink)]/70">
                   ↓
-                </span>
-              </Link>
-              <Link
-                href="/#pricing"
-                className="inline-flex h-10 items-center px-4 text-[13px] text-[var(--n-fg)]"
-                style={{ border: "1px solid var(--n-line)" }}
-              >
-                <span>
-                  Pro — <ProPrice />
-                  /yr
                 </span>
               </Link>
               <Link

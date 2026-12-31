@@ -1,9 +1,7 @@
-import { formatUsd, PRO_PRICE_CENTS } from "./sale";
-
 export const faqs: { q: string; a: string }[] = [
   {
     q: "Is data-peek really free?",
-    a: "Yes. All features are unlocked for personal use — no credit card, no time limit, no feature flags. A Pro license is only required to use it commercially inside a for-profit team of two or more.",
+    a: "Yes, for personal and commercial use. Every feature is unlocked, with no credit card, no time limit, and no license key.",
   },
   {
     q: "How does the AI assistant work?",
@@ -11,35 +9,27 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Do I have to pay extra for the AI?",
-    a: "No. AI is free for personal use and included in Pro. On a Claude Code, Codex, or Antigravity subscription it draws on the plan you already have, within that plan's usage limits. With an API key you pay your provider directly, and data-peek adds nothing on top.",
+    a: "No. AI is included for free. On a Claude Code, Codex, or Antigravity subscription it draws on the plan you already have, within that plan's usage limits. With an API key you pay your provider directly, and data-peek adds nothing on top.",
   },
   {
     q: "Which databases are supported?",
     a: "PostgreSQL, MySQL, Microsoft SQL Server, SQLite, and ClickHouse. Same interface, same shortcuts, same results grid across all five. ClickHouse support is in beta and covers querying and browsing, so inline editing and the table designer cover the other four.",
   },
   {
-    q: "What counts as commercial use?",
-    a: `You need a Pro license when you use data-peek for work at a for-profit company of two or more people, when you freelance for clients, or when you do agency work. For example, an engineer at a five-person startup who inspects the production database with data-peek needs Pro, but the same engineer using it on a weekend side project does not. Solo founders (a company of one), students, educators, and open-source contributors use it free. Pro is a single ${formatUsd(PRO_PRICE_CENTS)} payment that covers every update for 12 months on 3 devices, and the version you have keeps working after that. Every feature is unlocked without a license, so it works on the honor system.`,
+    q: "Can I use data-peek at work?",
+    a: "Yes. You can use it at a company of any size, for freelance clients, and for agency work, at no cost. That covers every version, including the ones already released.",
   },
   {
     q: "Is data-peek open source?",
-    a: "The source is MIT-licensed on GitHub. You can build it yourself for any purpose. Pre-built signed binaries require a Pro license for commercial use — that's what funds development.",
+    a: "Yes. The source is MIT-licensed on GitHub, and you can build it yourself for any purpose. The pre-built signed apps are free for personal and commercial use too.",
   },
   {
-    q: 'What does "perpetual fallback" mean?',
-    a: "Pro is a single $29 payment that includes every update for one year. After that, the version you have keeps working forever. Nothing renews automatically; buy again whenever you want newer versions.",
-  },
-  {
-    q: "I reinstalled my OS and hit the device limit. What now?",
-    a: "A Pro license covers 3 active devices, and a reinstall shows up as a new one. Enter your license key at datapeek.dev/dashboard to see every active device and remove the ones you no longer use. The key is all you need.",
+    q: "I already bought a Pro license. What happens to it?",
+    a: "Thank you for supporting data-peek. Your app keeps working, updates stay free, and there is nothing to renew. You no longer need the key to use data-peek at work.",
   },
   {
     q: "What happens if data-peek stops being maintained?",
-    a: "Your activated version keeps working forever, fully offline — licence checks fail open, not closed. And if the project sees no maintainer activity for 12 months, the commercial-licence requirement is waived for every released version. The source is MIT, so you can always build it yourself.",
-  },
-  {
-    q: "I'm a student or educator — can I use it for free?",
-    a: "Yes, including for paid university coursework. DM @gillarohith on X or email gillarohith1@gmail.com for a free license.",
+    a: "The version you have keeps working, because the app doesn't need our servers to run. The source is MIT-licensed, so anyone can build it, patch it, or fork it.",
   },
   {
     q: "Is my data safe?",

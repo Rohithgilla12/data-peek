@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { PRO_PRICE_CENTS } from "./sale";
 
 export const SITE_CONFIG = {
   name: "data-peek",
   title: "data-peek | Fast PostgreSQL Client for Developers",
   description:
-    "A fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta) on macOS, Windows, and Linux. Free for personal use. No bloat, no subscriptions.",
+    "A fast, keyboard-first desktop SQL client for PostgreSQL, MySQL, SQL Server, SQLite, and ClickHouse (beta) on macOS, Windows, and Linux. Free for personal and commercial use. No bloat, no subscriptions.",
   url: "https://www.datapeek.dev",
   ogImage: "https://www.datapeek.dev/og-image.png",
   twitterHandle: "@gillarohith",
@@ -131,18 +130,10 @@ export function getSoftwareApplicationStructuredData(release?: {
     offers: [
       {
         "@type": "Offer",
-        name: "Personal",
+        name: "Free",
         price: "0",
         priceCurrency: "USD",
         availability: "https://schema.org/InStock",
-      },
-      {
-        "@type": "Offer",
-        name: "Pro",
-        price: (PRO_PRICE_CENTS / 100).toFixed(2),
-        priceCurrency: "USD",
-        availability: "https://schema.org/InStock",
-        url: `${SITE_CONFIG.url}/pricing`,
       },
     ],
     ...(release && { softwareVersion: release.version }),

@@ -24,13 +24,13 @@ export * from "./db-capabilities";
 export const DATAPEEK_BASE_URL = "https://www.datapeek.dev";
 
 /**
- * Marketing-site path for purchasing a license.
- * Must match a real page in apps/web — shipped desktop builds link here directly.
+ * Marketing-site path for pricing. data-peek is free, so the app no longer links here,
+ * but shipped desktop builds do. Must match a real page in apps/web.
  */
 export const LICENSE_PURCHASE_PATH = "/pricing";
 
 /**
- * Marketing-site path for managing an existing license (listing and removing devices).
+ * Marketing-site path for an existing license (listing and removing devices).
  * Must match a real page in apps/web — shipped desktop builds link here directly.
  */
 export const LICENSE_DASHBOARD_PATH = "/dashboard";

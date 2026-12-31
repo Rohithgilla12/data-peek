@@ -9,8 +9,8 @@ import { brand } from "../../lib/colors";
 import { Check } from "lucide-react";
 
 const points = [
-  "Free for personal use.",
-  "Honor-system commercial license.",
+  "Free for personal and commercial use.",
+  "MIT-licensed source.",
   "No telemetry. Ever.",
 ];
 

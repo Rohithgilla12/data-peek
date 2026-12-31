@@ -138,7 +138,7 @@ Callout chip: "Copy as Markdown".
 
 ## Frame 10 — End card
 
-- scene: "ClickHouse support is in beta." → "Query and browse it in data-peek, free for personal use." → logo + datapeek.dev
+- scene: "ClickHouse support is in beta." → "Query and browse it in data-peek, free for personal and commercial use." → logo + datapeek.dev
 - duration: 5.5s
 - transition_in: crossfade
 - status: animated

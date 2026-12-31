@@ -49,7 +49,7 @@ Never write a post that only makes sense if you already use the product. The win
 
 ### 4. Soft CTA at the very end
 
-The winner closes with a single line — free for personal use, MIT source, "if you have ever rewritten the listen.js script, you will know exactly why this exists." The page-level CTA card ("Download Free / More Articles") is already rendered by the post template, so the body just needs one honest closing nudge, not a sales pitch.
+The winner closes with a single line — free for personal and commercial use, MIT source, "if you have ever rewritten the listen.js script, you will know exactly why this exists." The page-level CTA card ("Download Free / More Articles") is already rendered by the post template, so the body just needs one honest closing nudge, not a sales pitch.
 
 ### 5. Cross-link into the cluster
 

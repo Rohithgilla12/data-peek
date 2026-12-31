@@ -35,8 +35,6 @@ import { TabContainer } from '@/components/tab-container'
 import { DashboardView } from '@/components/dashboard'
 import { ConnectionPicker } from '@/components/connection-picker'
 import { AddConnectionDialog } from '@/components/add-connection-dialog'
-import { LicenseStatusIndicator } from '@/components/license-status-indicator'
-import { LicenseActivationModal } from '@/components/license-activation-modal'
 import { LicenseSettingsModal } from '@/components/license-settings-modal'
 import { AIChatPanel } from '@/components/ai'
 import { SettingsPage } from '@/components/settings/settings-page'
@@ -78,9 +76,7 @@ function LayoutContent() {
   const [isAddConnectionOpen, setIsAddConnectionOpen] = useState(false)
   const [editConnectionId, setEditConnectionId] = useState<string | null>(null)
 
-  // License modal states from store
-  const isActivationModalOpen = useLicenseStore((s) => s.isActivationModalOpen)
-  const closeActivationModal = useLicenseStore((s) => s.closeActivationModal)
+  // License modal state from store
   const isSettingsModalOpen = useLicenseStore((s) => s.isSettingsModalOpen)
   const closeSettingsModal = useLicenseStore((s) => s.closeSettingsModal)
 
@@ -243,8 +239,6 @@ function LayoutContent() {
               </TooltipTrigger>
               <TooltipContent side="bottom">Command Palette ({keys.mod}+K)</TooltipContent>
             </Tooltip>
-            <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-            <LicenseStatusIndicator />
           </div>
           {platform === 'win32' && (
             <>
@@ -288,8 +282,7 @@ function LayoutContent() {
         connection={editConnectionId ? connections.find((c) => c.id === editConnectionId) : null}
       />
 
-      {/* License Modals */}
-      <LicenseActivationModal open={isActivationModalOpen} onOpenChange={closeActivationModal} />
+      {/* License Modal */}
       <LicenseSettingsModal open={isSettingsModalOpen} onOpenChange={closeSettingsModal} />
 
       {/* AI Assistant Panel */}
