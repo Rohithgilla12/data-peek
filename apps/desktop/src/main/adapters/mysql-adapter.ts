@@ -35,7 +35,8 @@ import type {
   AdapterMultiQueryResult,
   ExplainResult,
   QueryOptions,
-  ReadOnlyQueryOptions
+  ReadOnlyQueryOptions,
+  TransactionStatement
 } from '../db-adapter'
 import { registerQuery, unregisterQuery } from '../query-tracker'
 import { requireSingleStatement, splitStatements } from '../lib/sql-parser'
@@ -376,15 +377,30 @@ export class MySQLAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     return withMySQLTransaction(config, async (connection) => {
       const results: Array<{ rowCount: number | null }> = []
       let rowsAffected = 0
 
+      for (const { rowLookup } of statements) {
+        if (!rowLookup?.before) continue
+        const [found] = await connection.execute(
+          rowLookup.sql,
+          rowLookup.params as MySQLBindValue[]
+        )
+        if ((found as mysql.RowDataPacket[]).length === 0) throw new Error(rowLookup.error)
+      }
       for (const stmt of statements) {
         const [result] = await connection.execute(stmt.sql, stmt.params as MySQLBindValue[])
         const affectedRows = (result as mysql.ResultSetHeader).affectedRows ?? 0
+        if (affectedRows === 0 && stmt.rowLookup && !stmt.rowLookup.before) {
+          const [found] = await connection.execute(
+            stmt.rowLookup.sql,
+            stmt.rowLookup.params as MySQLBindValue[]
+          )
+          if ((found as mysql.RowDataPacket[]).length === 0) throw new Error(stmt.rowLookup.error)
+        }
         results.push({ rowCount: affectedRows })
         rowsAffected += affectedRows
       }

@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { buildQuery, buildBatchQueries, buildPreviewSql, validateOperation } from '../sql-builder'
+import {
+  buildQuery,
+  buildRowLookup,
+  buildBatchQueries,
+  buildPreviewSql,
+  validateOperation
+} from '../sql-builder'
 import type { RowUpdate, RowInsert, RowDelete, EditContext, DbTypesWith } from '@data-peek/shared'
 
 // Test fixtures
@@ -331,6 +337,30 @@ describe('buildQuery', () => {
       expect(result.sql).toContain('"') // PostgreSQL uses double quotes
       expect(result.sql).toContain('$1') // PostgreSQL uses $1, $2 parameters
     })
+  })
+})
+
+describe('buildRowLookup', () => {
+  const primaryKeys = [
+    { column: 'tenant', value: 7, dataType: 'integer' },
+    { column: 'id', value: 'a', dataType: 'text' }
+  ]
+
+  it.each([
+    ['postgresql', 'SELECT 1 FROM "users" WHERE "tenant" = $1 AND "id" = $2'],
+    ['mysql', 'SELECT 1 FROM `users` WHERE `tenant` = ? AND `id` = ? FOR UPDATE'],
+    ['sqlite', 'SELECT 1 FROM "users" WHERE "tenant" = ? AND "id" = ?'],
+    ['mssql', 'SELECT 1 FROM [users] WHERE [tenant] = @p1 AND [id] = @p2']
+  ] as const)('looks for the primary key of an edit on %s', (dbType, sql) => {
+    const update: RowUpdate = {
+      type: 'update',
+      id: 'op',
+      primaryKeys,
+      changes: [{ column: 'name', oldValue: 'x', newValue: 'y', dataType: 'varchar' }],
+      originalRow: {}
+    }
+
+    expect(buildRowLookup(update, createContext(), dbType)).toEqual({ sql, params: [7, 'a'] })
   })
 })
 

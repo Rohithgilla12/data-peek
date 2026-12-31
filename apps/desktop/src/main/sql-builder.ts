@@ -25,6 +25,8 @@ interface SqlDialect {
   identifierQuote: string
   /** Whether to use RETURNING clause */
   supportsReturning: boolean
+  /** Added to a row lookup so it reads the latest row instead of the transaction's snapshot */
+  rowLookupLock?: string
   /** Whether a column can have no type, so text never converts to match an integer in it */
   untypedColumns?: boolean
 }
@@ -40,7 +42,8 @@ const DIALECTS: Record<EditDbType, SqlDialect> = {
   mysql: {
     parameterPlaceholder: () => '?',
     identifierQuote: '`',
-    supportsReturning: false
+    supportsReturning: false,
+    rowLookupLock: ' FOR UPDATE'
   },
   sqlite: {
     parameterPlaceholder: () => '?',
@@ -247,6 +250,24 @@ function buildDelete(
   }
 
   return keyCount ? { sql, params, keyCount } : { sql, params }
+}
+
+/**
+ * Build a query that returns a row when the target of an update or delete exists.
+ * It is the operation's own DELETE turned into a SELECT, so both look for the same key.
+ */
+export function buildRowLookup(
+  operation: RowUpdate | RowDelete,
+  context: EditContext,
+  dbType: EditDbType = 'postgresql'
+): ParameterizedQuery {
+  const { id, primaryKeys, originalRow } = operation
+  const dialect = DIALECTS[dbType]
+  const { sql, params } = buildDelete({ type: 'delete', id, primaryKeys, originalRow }, context, {
+    ...dialect,
+    supportsReturning: false
+  })
+  return { sql: sql.replace(/^DELETE/, 'SELECT 1') + (dialect.rowLookupLock ?? ''), params }
 }
 
 /**

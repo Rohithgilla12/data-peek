@@ -22,15 +22,15 @@ import type {
   LockInfo,
   DatabaseSizeInfo,
   SchemaIntelCheckId,
-  SchemaIntelReport,
-  ParameterizedQuery
+  SchemaIntelReport
 } from '@shared/index'
 import type {
   DatabaseAdapter,
   AdapterQueryResult,
   AdapterMultiQueryResult,
   ExplainResult,
-  QueryOptions
+  QueryOptions,
+  TransactionStatement
 } from '../db-adapter'
 import { requireSingleStatement, splitStatements } from '../lib/sql-parser'
 import { runSqliteSchemaIntel } from '../schema-intel/sqlite'
@@ -361,7 +361,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: ParameterizedQuery[]
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     const db = this.getDb(config)
     try {
@@ -369,6 +369,11 @@ export class SQLiteAdapter implements DatabaseAdapter {
       let rowsAffected = 0
 
       const transaction = db.transaction(() => {
+        for (const { rowLookup } of statements) {
+          if (rowLookup?.before && !db.prepare(rowLookup.sql).get(...rowLookup.params)) {
+            throw new Error(rowLookup.error)
+          }
+        }
         for (const stmt of statements) {
           if (stmt.keyCount) {
             // Counted before the write: `changes` leaves out rows that a trigger or an
@@ -386,6 +391,10 @@ export class SQLiteAdapter implements DatabaseAdapter {
           }
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
+          if (result.changes === 0 && stmt.rowLookup && !stmt.rowLookup.before) {
+            const found = db.prepare(stmt.rowLookup.sql).get(...stmt.rowLookup.params)
+            if (!found) throw new Error(stmt.rowLookup.error)
+          }
           results.push({ rowCount: result.changes })
           rowsAffected += result.changes
         }

@@ -35,7 +35,8 @@ import type {
   AdapterMultiQueryResult,
   ExplainResult,
   QueryOptions,
-  ReadOnlyQueryOptions
+  ReadOnlyQueryOptions,
+  TransactionStatement
 } from '../db-adapter'
 import { registerQuery, unregisterQuery } from '../query-tracker'
 import { toMSSQLConfig } from './mssql-client-config'
@@ -491,11 +492,20 @@ export class MSSQLAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     return withMSSQLTransaction(config, async (transaction) => {
       const results: Array<{ rowCount: number | null }> = []
       let rowsAffected = 0
+
+      const findRow = async ({ sql: lookupSql, params }: { sql: string; params: unknown[] }) => {
+        const lookup = new sql.Request(transaction)
+        params.forEach((value, i) => bindParameter(lookup, `p${i + 1}`, value))
+        return (await lookup.query(lookupSql)).recordset.length > 0
+      }
+      for (const { rowLookup } of statements) {
+        if (rowLookup?.before && !(await findRow(rowLookup))) throw new Error(rowLookup.error)
+      }
 
       for (const stmt of statements) {
         const request = new sql.Request(transaction)
@@ -516,6 +526,12 @@ export class MSSQLAdapter implements DatabaseAdapter {
 
         const result = await request.query(querySql)
         const affected = result.rowsAffected[0] ?? 0
+        // A trigger adds its own counts and NOCOUNT removes them all, but the statement's own
+        // count comes last: an AFTER trigger writing a log row gives [1, 0] for a missing row.
+        const ownCount = result.rowsAffected.at(-1)
+        if (stmt.rowLookup && !stmt.rowLookup.before && ownCount === 0) {
+          if (!(await findRow(stmt.rowLookup))) throw new Error(stmt.rowLookup.error)
+        }
         results.push({ rowCount: affected })
         rowsAffected += affected
       }

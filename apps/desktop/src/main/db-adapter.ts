@@ -53,6 +53,23 @@ export interface QueryOptions {
 }
 
 /**
+ * One statement of a transaction: the query with its key count (`ParameterizedQuery`), and the
+ * lookup that tells a missing row from a trigger that swallowed the write.
+ */
+export interface TransactionStatement extends ParameterizedQuery {
+  /**
+   * Set when the statement must find its row, else the transaction is rolled back with `error`.
+   * The affected count alone is not enough, since a trigger that turns a delete into a soft
+   * delete also reports 0.
+   *
+   * `before`: looked up ahead of the first statement of the batch, for every such statement.
+   * A trigger or a row-level security policy can hide the row once an earlier statement ran.
+   * Without it, the lookup runs only when the statement reports no affected row.
+   */
+  rowLookup?: { sql: string; params: unknown[]; error: string; before?: boolean }
+}
+
+/**
  * A connection the caller holds open and drives itself, outside any pool.
  *
  * Pooled access (`query`, `execute`, `executeTransaction`) borrows a client for the
@@ -152,7 +169,7 @@ export interface DatabaseAdapter {
   /** Execute multiple statements in a transaction */
   executeTransaction(
     config: ConnectionConfig,
-    statements: ParameterizedQuery[]
+    statements: TransactionStatement[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }>
 
   /** Begin a stateful transaction for a specific session */
