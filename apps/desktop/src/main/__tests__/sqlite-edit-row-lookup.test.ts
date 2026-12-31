@@ -23,12 +23,13 @@ vi.mock('../db-adapter', () => ({ getAdapter: () => new SQLiteAdapter() }))
 import { registerQueryHandlers } from '../ipc/query-handlers'
 
 // better-sqlite3 is compiled for Electron's ABI; under plain node the whole
-// suite skips. Run for real via `pnpm test:electron`.
+// suite skips. Run for real via `pnpm test:electron`, where a failed load is an error.
 const sqliteAvailable = (() => {
   try {
     new Database(':memory:').close()
     return true
-  } catch {
+  } catch (error) {
+    if (process.versions.electron) throw error
     return false
   }
 })()
