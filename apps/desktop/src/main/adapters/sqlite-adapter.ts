@@ -370,13 +370,22 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
       const transaction = db.transaction(() => {
         for (const stmt of statements) {
+          if (stmt.keyCount) {
+            // Counted before the write: `changes` leaves out rows that a trigger or an
+            // ON CONFLICT IGNORE constraint skipped
+            const { sql, params } = stmt.keyCount
+            const matches = db
+              .prepare(sql)
+              .pluck()
+              .get(...params)
+            if (Number(matches) > 1) {
+              throw new Error(
+                'This key matches more than one row, as an integer and as text. Nothing was changed.'
+              )
+            }
+          }
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
-          if (stmt.singleRow && result.changes > 1) {
-            throw new Error(
-              'This key matches more than one row, as an integer and as text. Nothing was changed.'
-            )
-          }
           results.push({ rowCount: result.changes })
           rowsAffected += result.changes
         }

@@ -8,6 +8,7 @@ import {
   type BenchmarkResult,
   type PerformanceAnalysisConfig,
   type QueryHistoryItemForAnalysis,
+  type ParameterizedQuery,
   redactSensitive
 } from '@shared/index'
 import { getAdapter } from '../db-adapter'
@@ -338,7 +339,7 @@ export function registerQueryHandlers(): void {
       const validOperations: Array<{
         sql: string
         params: unknown[]
-        singleRow?: boolean
+        keyCount?: ParameterizedQuery['keyCount']
         preview: string
         opId: string
       }> = []
@@ -357,7 +358,7 @@ export function registerQueryHandlers(): void {
         validOperations.push({
           sql: query.sql,
           params: query.params,
-          singleRow: query.singleRow,
+          keyCount: query.keyCount,
           preview: previewSql,
           opId: operation.id
         })
@@ -413,10 +414,10 @@ export function registerQueryHandlers(): void {
           return { success: true, data: result }
         }
 
-        const statements = validOperations.map(({ sql, params, singleRow }) => ({
+        const statements = validOperations.map(({ sql, params, keyCount }) => ({
           sql,
           params,
-          singleRow
+          keyCount
         }))
         const txResult = await adapter.executeTransaction(config, statements)
 

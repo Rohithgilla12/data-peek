@@ -1092,8 +1092,8 @@ export interface EditResult {
 export interface ParameterizedQuery {
   sql: string;
   params: unknown[];
-  /** The statement must be rolled back if it changes more than one row */
-  singleRow?: boolean;
+  /** Counts the rows the statement's key matches. It must not run when there is more than one. */
+  keyCount?: { sql: string; params: unknown[] };
 }
 
 /**

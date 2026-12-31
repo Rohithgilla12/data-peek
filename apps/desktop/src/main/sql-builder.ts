@@ -126,14 +126,16 @@ function parseLargeInteger(value: unknown): bigint | null {
 
 /**
  * Build the WHERE condition that finds a row by its primary key, adding its values to `params`.
- * `singleRow` is set when a key is matched both as text and as an integer.
+ * `keyCount` is set when a key is matched both as text and as an integer, so it could match two rows.
  */
 function buildKeyClause(
   primaryKeys: PrimaryKeyValue[],
+  tableRef: string,
   params: unknown[],
   dialect: SqlDialect
-): { where: string; singleRow: boolean } {
-  let singleRow = false
+): { where: string; keyCount?: ParameterizedQuery['keyCount'] } {
+  const firstKeyParam = params.length
+  let ambiguous = false
   const bind = (value: unknown): string => dialect.parameterPlaceholder(params.push(value))
 
   const conditions = primaryKeys.map((pk) => {
@@ -142,11 +144,19 @@ function buildKeyClause(
     const integer = dialect.untypedColumns ? parseLargeInteger(value) : null
     if (integer === null) return `${col} = ${bind(value)}`
 
-    singleRow = true
+    ambiguous = true
     return `(${col} = ${bind(value)} OR ${col} = ${bind(integer)})`
   })
 
-  return { where: conditions.join(' AND '), singleRow }
+  const where = conditions.join(' AND ')
+  if (!ambiguous) return { where }
+  return {
+    where,
+    keyCount: {
+      sql: `SELECT COUNT(*) FROM ${tableRef} WHERE ${where}`,
+      params: params.slice(firstKeyParam)
+    }
+  }
 }
 
 /**
@@ -171,7 +181,7 @@ function buildUpdate(
   })
 
   // WHERE clause (primary keys)
-  const { where, singleRow } = buildKeyClause(operation.primaryKeys, params, dialect)
+  const { where, keyCount } = buildKeyClause(operation.primaryKeys, tableRef, params, dialect)
 
   let sql = `UPDATE ${tableRef} SET ${setClauses.join(', ')} WHERE ${where}`
 
@@ -179,7 +189,7 @@ function buildUpdate(
     sql += ' RETURNING *'
   }
 
-  return singleRow ? { sql, params, singleRow } : { sql, params }
+  return keyCount ? { sql, params, keyCount } : { sql, params }
 }
 
 /**
@@ -228,7 +238,7 @@ function buildDelete(
   const tableRef = buildTableRef(context, dialect)
 
   // WHERE clause (primary keys)
-  const { where, singleRow } = buildKeyClause(operation.primaryKeys, params, dialect)
+  const { where, keyCount } = buildKeyClause(operation.primaryKeys, tableRef, params, dialect)
 
   let sql = `DELETE FROM ${tableRef} WHERE ${where}`
 
@@ -236,7 +246,7 @@ function buildDelete(
     sql += ' RETURNING *'
   }
 
-  return singleRow ? { sql, params, singleRow } : { sql, params }
+  return keyCount ? { sql, params, keyCount } : { sql, params }
 }
 
 /**

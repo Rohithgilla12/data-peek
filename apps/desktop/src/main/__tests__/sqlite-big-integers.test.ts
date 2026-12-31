@@ -202,5 +202,16 @@ describe.skipIf(!sqliteAvailable)('SQLiteAdapter integers past 2^53', () => {
         expect((await readMessages()).map((r) => r.body)).toEqual(['original', 'original'])
       }
     )
+
+    it('refuses to update when a constraint would skip one of the two matching rows', async () => {
+      const db = new Database(config.database)
+      db.exec(`DROP TABLE messages;
+        CREATE TABLE messages (id PRIMARY KEY, body TEXT UNIQUE ON CONFLICT IGNORE);
+        INSERT INTO messages VALUES (${SECOND}, 'integer'), ('${SECOND}', 'text')`)
+      db.close()
+
+      await expect(apply(update(SECOND))).rejects.toThrow(/more than one row/)
+      expect((await readMessages()).map((r) => r.body)).toEqual(['integer', 'text'])
+    })
   })
 })

@@ -348,11 +348,31 @@ describe('large integer keys', () => {
     expect(buildQuery(operation, createContext(), 'sqlite')).toEqual({
       sql: 'DELETE FROM "users" WHERE ("id" = ? OR "id" = ?) RETURNING *',
       params: ['1790000000000000001', 1790000000000000001n],
-      singleRow: true
+      keyCount: {
+        sql: 'SELECT COUNT(*) FROM "users" WHERE ("id" = ? OR "id" = ?)',
+        params: ['1790000000000000001', 1790000000000000001n]
+      }
     })
     expect(buildPreviewSql(operation, createContext(), 'sqlite')).toBe(
       `DELETE FROM "users" WHERE ("id" = '1790000000000000001' OR "id" = 1790000000000000001) RETURNING *`
     )
+  })
+
+  it('counts by the key values only when an update also sets values', () => {
+    const { params, keyCount } = buildQuery(
+      {
+        type: 'update',
+        id: 'op-large-key',
+        primaryKeys: [{ column: 'id', value: '1790000000000000001', dataType: 'text' }],
+        changes: [{ column: 'name', oldValue: 'a', newValue: 'b', dataType: 'text' }],
+        originalRow: { id: '1790000000000000001', name: 'a' }
+      },
+      createContext(),
+      'sqlite'
+    )
+
+    expect(params).toEqual(['b', '1790000000000000001', 1790000000000000001n])
+    expect(keyCount?.params).toEqual(['1790000000000000001', 1790000000000000001n])
   })
 
   it.each([
