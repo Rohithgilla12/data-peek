@@ -17,7 +17,7 @@ Every query gets a memory now. It's called Time Machine:
 
 Run a query before a migration. Run it after. Diff the two. That's the whole pitch.
 
-Free for personal use. No account, no telemetry.
+Free for personal and commercial use. No account, no telemetry.
 
 ---
 
@@ -65,7 +65,7 @@ Persisting query results to disk goes wrong quietly, so the guardrails are the f
 • Settings shows exactly what's on disk + one-click wipe
 
 6/
-data-peek is free for personal use. No account, no telemetry, your data stays on your machine.
+data-peek is free for personal and commercial use. No account, no telemetry, your data stays on your machine.
 
 Grab 0.25.0 → github.com/Rohithgilla12/data-peek/releases
 
@@ -79,7 +79,7 @@ Every SELECT snapshotted locally · ⌘⇧H to scrub through past runs · diff a
 
 "What did this look like an hour ago?" finally has an answer.
 
-Free for personal use. No telemetry.
+Free for personal and commercial use. No telemetry.
 
 ---
 
@@ -99,7 +99,7 @@ Implementation bits people here might care about:
 - Column-masking rules (email/password/token/ssn out of the box) redact before rows leave the renderer process, so sensitive values never reach disk
 - Caps everywhere: 2k rows/snapshot, 50 runs/query, 512 MB global with oldest-first eviction and incremental vacuum
 
-Free for personal use, no telemetry. Feedback very welcome — especially on the retention defaults.
+Free for personal and commercial use, no telemetry. Feedback very welcome — especially on the retention defaults.
 
 ---
 

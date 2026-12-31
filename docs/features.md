@@ -27,27 +27,19 @@
 | **Beautiful & Modern** | Dark and light themes with a clean, distraction-free UI. |
 | **Privacy-First** | No telemetry, no tracking. Your data stays on your machine. |
 | **Secure** | Connection credentials are encrypted locally. |
-| **Pay Once, Keep It Forever** | $29 gets a year of updates. Nothing renews automatically, and your version keeps working after the year. |
+| **Free for Everyone** | Every feature, for personal and commercial use. No license key, no subscription. |
 
 ---
 
 ## Pricing
 
-### Personal — Free
-For side projects, learning, open source, students, educators, non-profits, and solo founders:
+### Free for personal and commercial use
+At home, at work, for clients, and for side projects:
 - **Every feature included**: unlimited connections, history, tabs, and ER diagrams, inline editing, and query plans (EXPLAIN/ANALYZE)
 - AI on your Claude Code, Codex, or Antigravity plan, or your own key
-- All future updates
+- All future updates, with no license key
 
-### Pro — $29, includes 1 year of updates
-Needed for commercial use at a for-profit company of two or more people, or as a freelancer or agency billing clients:
-- Everything in Personal
-- Commercial use at work and for clients
-- 1 year of updates, then the version you have keeps working forever (perpetual fallback)
-- No auto-renewal: buy again whenever you want newer versions
-- 3 device activations
-
-See [COMMERCIAL-USE.md](../COMMERCIAL-USE.md) for the full terms.
+See [COMMERCIAL-USE.md](../COMMERCIAL-USE.md) for details.
 
 ---
 
@@ -385,7 +377,7 @@ To set clear expectations:
 | Startup Time | < 2s | 5-10s | 10-15s | 2-3s |
 | Memory Usage | Low | High | Very High | Low |
 | Learning Curve | Minimal | Steep | Steep | Minimal |
-| Price | Free + $29 Pro | Free | Free/Paid | $69 |
+| Price | Free | Free | Free/Paid | $69 |
 | PostgreSQL Focus | Yes | Yes | No | No |
 | **AI Assistant** | **Yes** | No | No | No |
 | ER Diagrams | Yes | Yes | Yes | Yes |
@@ -438,7 +430,7 @@ For various marketing contexts:
 > data-peek is a lightweight database client with AI assistance, modern UI, and features like ER diagrams and query plans — without the bloat.
 
 **Long (50 words):**
-> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no subscriptions, no bloat. Free for personal use, $29 for a year of updates for work. Available for macOS, Windows, and Linux.
+> data-peek is the database client developers actually want to use. AI-powered natural language queries, lightning-fast startup, Monaco-powered SQL editor, visual ER diagrams, query execution plans, inline data editing, and a beautiful dark/light UI. No telemetry, no subscriptions, no bloat. Free for personal and commercial use. Available for macOS, Windows, and Linux.
 
 ---
 

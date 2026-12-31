@@ -25,7 +25,7 @@ recording with his face cam. His voice is the only narration. Quiet confidence, 
 ## Customizations
 
 - Burned-in captions from his transcript, ASR errors fixed (Datapix -> data-peek, click house -> ClickHouse); his words otherwise verbatim.
-- Motion open title and end card: "ClickHouse support is in beta. Query and browse it in data-peek, free for personal use." + datapeek.dev.
+- Motion open title and end card: "ClickHouse support is in beta. Query and browse it in data-peek, free for personal and commercial use." + datapeek.dev.
 
 ## Notes
 

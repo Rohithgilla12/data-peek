@@ -33,7 +33,7 @@ const alternatives = [
     slug: "tableplus",
     name: "TablePlus",
     description:
-      "A similar speed-first philosophy. data-peek is open source and free for personal use.",
+      "A similar speed-first philosophy. data-peek is open source and free for personal and commercial use.",
     href: "/compare/tableplus",
     color: "#10b981",
   },

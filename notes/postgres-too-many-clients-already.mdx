@@ -95,7 +95,7 @@ SQL tab. The panel is good for spotting the *offending transactions*; the
 - The real fix is a **connection pooler** with a bounded size, plus
   `idle_in_transaction_session_timeout` to reap abandoned transactions.
 
-data-peek is at [datapeek.dev](https://datapeek.dev), free for personal use
+data-peek is at [datapeek.dev](https://datapeek.dev), free for personal and commercial use
 and MIT source. When the database is refusing connections, the fastest path
 is still a `GROUP BY state` in a query tab — and once you have found the
 transaction-leaking session, the [Active Queries](/blog/kill-a-stuck-postgres-query)

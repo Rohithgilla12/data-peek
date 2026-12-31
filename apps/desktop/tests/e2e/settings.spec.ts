@@ -42,3 +42,13 @@ test('AI is configured on the settings page, not in a modal', async ({ window })
   const saved = await window.evaluate(() => window.api.ai.getMultiProviderConfig())
   expect(saved.data?.activeProvider).toBe('ollama')
 })
+
+test('the app is free for commercial use and never asks for a license', async ({ window }) => {
+  await expect(window.getByText('Personal Use')).toHaveCount(0)
+
+  await window.getByRole('link', { name: 'Settings' }).click()
+  await window.locator('nav').getByRole('button', { name: 'License', exact: true }).click()
+
+  await expect(window.getByText('Free for personal and commercial use')).toBeVisible()
+  await expect(window.getByRole('button', { name: /activate|purchase|renew/i })).toHaveCount(0)
+})

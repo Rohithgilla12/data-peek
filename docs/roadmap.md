@@ -37,9 +37,9 @@ This document outlines planned features and future development priorities for da
 | Stored Procedure Debugger | Step through stored procedures |
 | SQL Linting | Highlight potential SQL issues (missing indexes, N+1 patterns) |
 
-## Pro Tier Features (Planned)
+## Cloud Tier Features (Planned)
 
-These features are planned for the commercial Pro tier:
+These features are planned for a hosted Cloud tier, separate from the free desktop app:
 
 | Feature | Description |
 |---------|-------------|
@@ -54,7 +54,7 @@ These features are planned for the commercial Pro tier:
 | Area | Description |
 |------|-------------|
 | Safe Storage | Investigate and fix safeStorage corruption issues for credential encryption |
-| Offline Features | Expand offline functionality beyond current license grace period |
+| Offline Features | Expand offline functionality |
 
 ## Current Feature Status
 

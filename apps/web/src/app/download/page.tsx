@@ -4,7 +4,6 @@ import Link from "next/link";
 import { appVersion } from "@/lib/version";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
-import { ProPrice } from "@/components/marketing/pro-price";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -219,11 +218,11 @@ export default function DownloadPage() {
                     <Sparkles className="w-6 h-6" />
                   </div>
                   <h2 className="text-2xl font-bold mb-4 font-mono uppercase tracking-widest">
-                    Go Pro
+                    Free for work
                   </h2>
                   <p className="text-sm sm:text-base text-(--color-text-secondary) font-mono leading-relaxed opacity-80 mb-8">
-                    Use data-peek at work and for clients. $29 gets a year of
-                    updates on 3 devices, and your version keeps working after.
+                    Use data-peek at work and for clients at no cost. If it
+                    earns a place in your day, you can sponsor its upkeep.
                   </p>
                 </div>
                 <Button
@@ -231,10 +230,12 @@ export default function DownloadPage() {
                   className="w-full rounded-2xl py-8 font-mono uppercase tracking-widest font-bold bg-(--color-accent) text-(--color-background) hover:bg-(--color-accent)/90 shadow-xl shadow-(--color-accent)/20"
                   asChild
                 >
-                  <Link href="/#pricing">
-                    <span>
-                      Get Pro License — <ProPrice />
-                    </span>
+                  <Link
+                    href="https://github.com/sponsors/Rohithgilla12"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span>Sponsor data-peek</span>
                     <ArrowRight className="w-5 h-5 ml-2" />
                   </Link>
                 </Button>

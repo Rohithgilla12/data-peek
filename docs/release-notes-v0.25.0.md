@@ -41,7 +41,6 @@ need a scratch file and discipline.
 
 ---
 
-**Personal use is free.** Commercial use needs a license. No telemetry, no
-account — your data stays on your machine.
+**Free for personal and commercial use.** No telemetry, no account — your data stays on your machine.
 
 Full changelog: https://github.com/Rohithgilla12/data-peek/compare/v0.24.0...v0.25.0

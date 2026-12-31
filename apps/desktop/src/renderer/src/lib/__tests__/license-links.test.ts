@@ -40,8 +40,8 @@ describe('buildTrackingUrl', () => {
 })
 
 describe('license purchase link', () => {
-  // Regression test: the in-app "Purchase one" button used to point at /pricing
-  // before that page existed on the marketing site, so users got a 404.
+  // The app no longer links here, but the "Purchase one" button in versions
+  // released before data-peek became free still does, so the page has to stay.
   it('builds a well-formed tracking URL', () => {
     const url = new URL(buildTrackingUrl(LICENSE_PURCHASE_PATH, { source: 'desktop' }))
     expect(url.pathname).toBe(LICENSE_PURCHASE_PATH)

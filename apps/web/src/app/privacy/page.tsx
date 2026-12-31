@@ -85,8 +85,10 @@ export default function PrivacyPage() {
                   <strong className="text-(--color-text-primary)">
                     License Information:
                   </strong>{" "}
-                  When you activate a Pro license, we store your email address
-                  and license key on our servers to manage your subscription.
+                  data-peek is free and needs no license. If you bought or were
+                  given a Pro license before that, we keep your email address,
+                  license key, and the devices you activated on our servers so
+                  the license keeps working.
                 </p>
               </div>
             </section>
@@ -120,13 +122,13 @@ export default function PrivacyPage() {
                     <strong className="text-(--color-text-primary)">
                       Dodo Payments:
                     </strong>{" "}
-                    For processing license purchases
+                    For past license purchases, receipts, and refunds
                   </li>
                   <li>
                     <strong className="text-(--color-text-primary)">
                       Resend:
                     </strong>{" "}
-                    For sending license key emails
+                    For emails about past licenses
                   </li>
                   <li>
                     <strong className="text-(--color-text-primary)">

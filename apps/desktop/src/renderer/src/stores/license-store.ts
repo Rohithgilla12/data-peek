@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { LicenseStatus, LicenseType } from '@shared/index'
+import type { LicenseStatus } from '@shared/index'
 
 interface LicenseState {
   // License status
@@ -7,33 +7,17 @@ interface LicenseState {
   isLoading: boolean
   error: string | null
 
-  // Modal states
-  isActivationModalOpen: boolean
+  // Modal state
   isSettingsModalOpen: boolean
 
   // Actions
   checkLicense: () => Promise<void>
-  activateLicense: (key: string, email: string) => Promise<{ success: boolean; error?: string }>
-  activateLicenseOffline: (
-    key: string,
-    email: string,
-    type?: LicenseType,
-    daysValid?: number
-  ) => Promise<{ success: boolean; error?: string }>
   deactivateLicense: () => Promise<{ success: boolean; error?: string }>
   openCustomerPortal: () => Promise<{ success: boolean; error?: string }>
 
   // Modal actions
-  openActivationModal: () => void
-  closeActivationModal: () => void
   openSettingsModal: () => void
   closeSettingsModal: () => void
-
-  // Computed
-  isPersonal: () => boolean
-  isCommercial: () => boolean
-  isExpired: () => boolean
-  isExpiringSoon: () => boolean
 }
 
 export const useLicenseStore = create<LicenseState>((set, get) => ({
@@ -41,7 +25,6 @@ export const useLicenseStore = create<LicenseState>((set, get) => ({
   status: null,
   isLoading: false,
   error: null,
-  isActivationModalOpen: false,
   isSettingsModalOpen: false,
 
   // Actions
@@ -69,77 +52,6 @@ export const useLicenseStore = create<LicenseState>((set, get) => ({
         isLoading: false,
         error: error instanceof Error ? error.message : 'Unknown error'
       })
-    }
-  },
-
-  activateLicense: async (key: string, email: string) => {
-    set({ isLoading: true, error: null })
-
-    try {
-      const result = await window.api.license.activate({ key, email })
-
-      if (result.success && result.data) {
-        set({
-          status: result.data,
-          isLoading: false,
-          error: null,
-          isActivationModalOpen: false
-        })
-        return { success: true }
-      } else {
-        const error = result.error || 'Failed to activate license'
-        set({
-          isLoading: false,
-          error
-        })
-        return { success: false, error }
-      }
-    } catch (error) {
-      console.error('Failed to activate license:', error)
-      const errorMsg = error instanceof Error ? error.message : 'Unknown error'
-      set({
-        isLoading: false,
-        error: errorMsg
-      })
-      return { success: false, error: errorMsg }
-    }
-  },
-
-  activateLicenseOffline: async (
-    key: string,
-    email: string,
-    type?: LicenseType,
-    daysValid?: number
-  ) => {
-    set({ isLoading: true, error: null })
-
-    try {
-      const result = await window.api.license.activateOffline(key, email, type, daysValid)
-
-      if (result.success && result.data) {
-        set({
-          status: result.data,
-          isLoading: false,
-          error: null,
-          isActivationModalOpen: false
-        })
-        return { success: true }
-      } else {
-        const error = result.error || 'Failed to activate license'
-        set({
-          isLoading: false,
-          error
-        })
-        return { success: false, error }
-      }
-    } catch (error) {
-      console.error('Failed to activate license offline:', error)
-      const errorMsg = error instanceof Error ? error.message : 'Unknown error'
-      set({
-        isLoading: false,
-        error: errorMsg
-      })
-      return { success: false, error: errorMsg }
     }
   },
 
@@ -200,31 +112,6 @@ export const useLicenseStore = create<LicenseState>((set, get) => ({
   },
 
   // Modal actions
-  openActivationModal: () => set({ isActivationModalOpen: true, error: null }),
-  closeActivationModal: () => set({ isActivationModalOpen: false, error: null }),
   openSettingsModal: () => set({ isSettingsModalOpen: true, error: null }),
-  closeSettingsModal: () => set({ isSettingsModalOpen: false, error: null }),
-
-  // Computed
-  isPersonal: () => {
-    const status = get().status
-    return status?.type === 'personal'
-  },
-
-  isCommercial: () => {
-    const status = get().status
-    return status?.isCommercial ?? false
-  },
-
-  isExpired: () => {
-    const status = get().status
-    if (!status?.expiresAt) return false
-    return new Date(status.expiresAt) < new Date()
-  },
-
-  isExpiringSoon: () => {
-    const status = get().status
-    if (!status?.daysUntilExpiry) return false
-    return status.daysUntilExpiry <= 14
-  }
+  closeSettingsModal: () => set({ isSettingsModalOpen: false, error: null })
 }))
