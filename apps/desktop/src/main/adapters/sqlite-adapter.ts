@@ -391,7 +391,9 @@ export class SQLiteAdapter implements DatabaseAdapter {
         }
       })
 
-      transaction()
+      // Takes the write lock up front. Upgrading from a read fails at once with "database is
+      // locked" instead of waiting for the other writer.
+      transaction.immediate()
       return { rowsAffected, results }
     } finally {
       db.close()
