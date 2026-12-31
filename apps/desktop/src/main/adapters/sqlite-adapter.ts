@@ -22,7 +22,8 @@ import type {
   LockInfo,
   DatabaseSizeInfo,
   SchemaIntelCheckId,
-  SchemaIntelReport
+  SchemaIntelReport,
+  ParameterizedQuery
 } from '@shared/index'
 import type {
   DatabaseAdapter,
@@ -360,7 +361,7 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
   async executeTransaction(
     config: ConnectionConfig,
-    statements: Array<{ sql: string; params: unknown[] }>
+    statements: ParameterizedQuery[]
   ): Promise<{ rowsAffected: number; results: Array<{ rowCount: number | null }> }> {
     const db = this.getDb(config)
     try {
@@ -369,6 +370,20 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
       const transaction = db.transaction(() => {
         for (const stmt of statements) {
+          if (stmt.keyCount) {
+            // Counted before the write: `changes` leaves out rows that a trigger or an
+            // ON CONFLICT IGNORE constraint skipped
+            const { sql, params } = stmt.keyCount
+            const matches = db
+              .prepare(sql)
+              .pluck()
+              .get(...params)
+            if (Number(matches) > 1) {
+              throw new Error(
+                'This key matches more than one row, as an integer and as text. Nothing was changed.'
+              )
+            }
+          }
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
           results.push({ rowCount: result.changes })
@@ -376,7 +391,9 @@ export class SQLiteAdapter implements DatabaseAdapter {
         }
       })
 
-      transaction()
+      // Takes the write lock up front. Upgrading from a read fails at once with "database is
+      // locked" instead of waiting for the other writer.
+      transaction.immediate()
       return { rowsAffected, results }
     } finally {
       db.close()

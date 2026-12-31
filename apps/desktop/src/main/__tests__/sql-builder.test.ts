@@ -334,6 +334,64 @@ describe('buildQuery', () => {
   })
 })
 
+describe('large integer keys', () => {
+  const deleteByKey = (value: unknown): RowDelete => ({
+    type: 'delete',
+    id: 'op-large-key',
+    primaryKeys: [{ column: 'id', value, dataType: 'text' }],
+    originalRow: { id: value }
+  })
+
+  it('matches the integer or the text on SQLite, and only one row', () => {
+    const operation = deleteByKey('1790000000000000001')
+
+    expect(buildQuery(operation, createContext(), 'sqlite')).toEqual({
+      sql: 'DELETE FROM "users" WHERE ("id" = ? OR "id" = ?) RETURNING *',
+      params: ['1790000000000000001', 1790000000000000001n],
+      keyCount: {
+        sql: 'SELECT COUNT(*) FROM "users" WHERE ("id" = ? OR "id" = ?)',
+        params: ['1790000000000000001', 1790000000000000001n]
+      }
+    })
+    expect(buildPreviewSql(operation, createContext(), 'sqlite')).toBe(
+      `DELETE FROM "users" WHERE ("id" = '1790000000000000001' OR "id" = 1790000000000000001) RETURNING *`
+    )
+  })
+
+  it('counts by the key values only when an update also sets values', () => {
+    const { params, keyCount } = buildQuery(
+      {
+        type: 'update',
+        id: 'op-large-key',
+        primaryKeys: [{ column: 'id', value: '1790000000000000001', dataType: 'text' }],
+        changes: [{ column: 'name', oldValue: 'a', newValue: 'b', dataType: 'text' }],
+        originalRow: { id: '1790000000000000001', name: 'a' }
+      },
+      createContext(),
+      'sqlite'
+    )
+
+    expect(params).toEqual(['b', '1790000000000000001', 1790000000000000001n])
+    expect(keyCount?.params).toEqual(['1790000000000000001', 1790000000000000001n])
+  })
+
+  it.each([
+    42,
+    '42',
+    '9007199254740991',
+    '01790000000000000001',
+    '9223372036854775808',
+    '1790000000000000001x'
+  ])('binds %j once on SQLite', (value) => {
+    expect(buildQuery(deleteByKey(value), createContext(), 'sqlite').params).toEqual([value])
+  })
+
+  it.each(['postgresql', 'mysql', 'mssql'] as const)('binds the text once on %s', (dbType) => {
+    const { params } = buildQuery(deleteByKey('1790000000000000001'), createContext(), dbType)
+    expect(params).toEqual(['1790000000000000001'])
+  })
+})
+
 describe('buildBatchQueries', () => {
   it('should build queries for multiple operations', () => {
     const operations = [

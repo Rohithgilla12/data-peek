@@ -1092,6 +1092,8 @@ export interface EditResult {
 export interface ParameterizedQuery {
   sql: string;
   params: unknown[];
+  /** Counts the rows the statement's key matches. It must not run when there is more than one. */
+  keyCount?: { sql: string; params: unknown[] };
 }
 
 /**
