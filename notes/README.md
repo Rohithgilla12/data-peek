@@ -23,6 +23,7 @@ This folder is the single source of truth for technical notes and blog posts. Fi
 | [find-in-sql-query-results.mdx](./find-in-sql-query-results.mdx) | Find in results across every page of a virtualised grid |
 | [copy-sql-results-as-markdown-csv-json.mdx](./copy-sql-results-as-markdown-csv-json.mdx) | Multi-cell selection, live stats, and Copy Selection As |
 | [ask-your-database-with-claude-code-codex-antigravity.mdx](./ask-your-database-with-claude-code-codex-antigravity.mdx) | Ask on your existing agent CLI, and the two-layer read gate |
+| [connect-sql-client-to-neon-branch.mdx](./connect-sql-client-to-neon-branch.mdx) | Connecting to a Neon branch and rehearsing a migration on it |
 
 ## Creating a New Post
 

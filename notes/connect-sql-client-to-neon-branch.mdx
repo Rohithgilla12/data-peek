@@ -1,0 +1,168 @@
+---
+title: "How to Connect a SQL Client to a Neon Branch and Rehearse a Migration on Real Data"
+description: "Create a Neon branch, connect a desktop SQL client to it, and test a migration on a copy of production. Which host to copy, SSL, and how to start over."
+date: "2026-12-31"
+author: "Rohith Gilla"
+tags: ["postgres", "neon", "database", "tutorial", "sql"]
+published: true
+---
+
+Here is a migration that looks finished:
+
+```sql
+UPDATE users SET email = lower(trim(email));
+ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);
+```
+
+It passes on your seed data, because the three users in your seed file have three different emails. Production has a `sam@example.com` and a `Sam@example.com` who are the same person, so the second statement fails there, after the first one has already rewritten every row.
+
+You can't find that on a laptop database. You need production's data without production's consequences, and a [Neon branch](https://neon.com/docs/introduction/branching) is a good way to get it: a copy-on-write clone of your database, with its own connection string, that you can break and throw away.
+
+This guide connects a desktop SQL client to a branch, runs that migration on it, and resets the branch when it goes wrong. I'll use [data-peek](https://datapeek.dev), the client I build, but the choices about hosts, pooling, and SSL apply to any client.
+
+_Disclosure: Neon sponsors data-peek through its Open Source Program, and that sponsorship covers this guide. data-peek's own production database also runs on Neon._
+
+## 1. Create the branch
+
+In the Neon Console, open your project, select **Branches** in the sidebar, and click **New branch**.
+
+- **Parent branch:** the branch that holds the data you want to copy, usually your production one.
+- **Name:** something you'll recognise later, like `migration-test`.
+- **What to include:** **Branch data and schema** gives you the full copy.
+- **Auto-delete:** the Console sets this to **After 1 day**. Change it if you need the branch for longer, or it will be gone tomorrow.
+
+Click **Create**. If you prefer a terminal, the [Neon CLI](https://neon.com/docs/cli/branches) does the same thing, except that its branches don't expire unless you ask:
+
+```bash
+neon branches create --name migration-test --no-secrets
+```
+
+`--no-secrets` keeps the new connection string, password included, out of your terminal output. It needs Neon CLI 4.9.0 or later.
+
+A full branch contains real customer rows, so treat it with the same care as production. If you only need the structure, choose **Branch schema only**. If you need realistic rows without the personal details, look at **Branch & anonymize data**.
+
+## 2. Copy the direct connection string
+
+Click **Connect** in the Console. In the **Connect to your branch** window, select `migration-test`, then your database and role.
+
+Now turn off the **Connection pooling** toggle. This is the step that's easy to miss, because Neon switches pooling on by default for new projects. The host tells you which one you have:
+
+```text
+# pooled
+ep-example-name-a1b2c3d4-pooler.us-east-2.aws.neon.tech
+
+# direct
+ep-example-name-a1b2c3d4.us-east-2.aws.neon.tech
+```
+
+The pooled host puts PgBouncer in transaction mode in front of Postgres. That's right for an app that opens many short connections. For a desktop client, I'd use the direct host. [Neon recommends it for schema migrations](https://neon.com/docs/connect/connection-pooling), and three things in data-peek depend on a real session:
+
+- **LISTEN/NOTIFY** doesn't work through the pooler, so the [notifications panel](/blog/listen-notify-without-tears) needs the direct host.
+- **Default Schema**, if you set one, is sent as a `search_path` startup option. That isn't on Neon's list of options the pooler accepts, and it refuses the others with [`unsupported startup parameter`](https://neon.com/docs/connect/connection-errors).
+- **Query timeout** is a session setting, so through a pooler it isn't guaranteed to be applied to the query you run next.
+
+From the CLI, you get the direct string unless you pass `--pooled`. The output includes the password:
+
+```bash
+neon connection-string migration-test
+```
+
+## 3. Add the branch to data-peek
+
+Open the connection menu at the top of the sidebar and click **Add connection**. PostgreSQL is already selected.
+
+1. Switch from **Manual** to **Connection String** and paste the URL. Paste only the part that starts with `postgresql://`. If you copied a full `psql '...'` command, data-peek will reject it.
+2. Check the **Parsed values** box against the example below. The host should be your branch's, with no `-pooler` in it.
+3. Give it a **Connection Name** such as `myapp / migration-test`, and pick an **Environment** tag. I'd use **DEV** for branches and keep the red **PROD** tag for production only.
+4. Click **Test Connection**. When you see "Connection successful!", click **Save Connection**. data-peek switches to the new connection and loads its tables.
+
+For a Neon string, the parsed values look like this:
+
+```text
+Host:      ep-example-name-a1b2c3d4.us-east-2.aws.neon.tech
+Port:      5432
+Database:  neondb
+User:      neondb_owner
+Password:  ••••••••
+SSL:       Yes
+```
+
+SSL is on because the string carries `sslmode=require`. Neon's string also has `channel_binding=require`, which data-peek ignores.
+
+### Turn on certificate checks
+
+By default, data-peek encrypts the connection but doesn't verify the server's certificate. I chose that default because [many cloud databases use private certificates](/blog/ssl-defaults-for-cloud-dbs). Neon doesn't: [its certificates come from a public authority](https://neon.com/docs/connect/connect-securely), and it recommends full verification.
+
+So for Neon, switch to the **Manual** tab before you save, or edit the connection afterwards, and tick **Verify server certificate (strict)**. You don't need to fill in the CA certificate path.
+
+### The shortcut for your next branch
+
+A branch starts with the same roles and passwords as its parent, unless the parent is a [protected branch](https://neon.com/docs/manage/branches). So if production is already saved in data-peek, you can hover over it in the connection menu, click **Duplicate connection**, then edit the copy: change the **Host**, the name, and the environment tag.
+
+Change the host first. Until you do, the copy still points at production.
+
+## 4. Rehearse the migration
+
+Before you run anything, look at the sidebar header and the connection name at the right of the editor toolbar. Both should show your branch.
+
+Then run the two statements from the top of this post. On data with a hidden duplicate, the second one stops with an error that starts like this:
+
+```text
+Error in statement 2: could not create unique index "users_email_key"
+```
+
+This is the failure you wanted to have here. Find the rows behind it:
+
+```sql
+SELECT email, count(*) AS copies, array_agg(id ORDER BY id) AS ids
+FROM users
+GROUP BY email
+HAVING count(*) > 1
+ORDER BY copies DESC;
+```
+
+Decide which copy to keep, add that step to the migration, and try again. I wrote up the safe ways to do it in [finding and deleting duplicate rows](/blog/delete-duplicate-rows-postgres).
+
+Notice what state the branch is in, though. With **Auto-commit** on, the `UPDATE` went through and the `ALTER TABLE` didn't, so the branch is half migrated. That's another thing worth learning before production: put both statements in one transaction.
+
+### Watch the active tab when you switch
+
+You can jump between saved connections with `Cmd+Shift+1` to `Cmd+Shift+9` (`Ctrl+Shift` on Windows and Linux). **The query tab you have open moves with you.** That's handy for running the same `SELECT` on production and on the branch. It also means that a tab holding your migration will point at production as soon as you switch to it.
+
+Open a new tab for production checks, and look for the red tag before you run anything.
+
+## 5. Reset and run it again
+
+Once the migration is fixed, test it from a clean copy rather than on top of the half-finished one. In the Console, open the branch and choose **Reset from parent**, or run:
+
+```bash
+neon branches reset migration-test --parent
+```
+
+[Resetting](https://neon.com/docs/guides/reset-from-parent) replaces the branch with the parent's latest schema and data. Everything you changed on the branch is lost and there's no backup, which is what you want here. The connection details stay the same, so there's nothing to edit in data-peek.
+
+There is one thing to do: click **Refresh schema** at the top of the schema sidebar. data-peek caches table structures, so until you refresh, it can show columns that no longer exist.
+
+When the migration passes on a fresh copy, open the branch's three-dot menu in Neon and choose **Compare to parent** for a [schema diff](https://neon.com/docs/guides/schema-diff). It's a good last check that you changed what you meant to and nothing else.
+
+## Two things that will surprise you
+
+**The first query after a break is slower.** Neon [suspends an idle compute](https://neon.com/docs/introduction/scale-to-zero) after five minutes by default and wakes it on the next query, which usually adds a few hundred milliseconds. You don't need to reconnect: data-peek closes connections that sit idle for 30 seconds and opens new ones when you run something. Just don't trust the first timing you see. Run the query again, or use [benchmark mode](/blog/benchmark-mode-p50-p90-p99).
+
+**Some panels keep the compute awake.** The Health Monitor queries the database every five seconds while its tab is showing, and Watch Mode re-runs your query on a timer. On a branch that would otherwise go to sleep, that's compute time you're using for nothing. Close them when you're done, or set the Health Monitor's refresh to off.
+
+## What data-peek doesn't do yet
+
+data-peek doesn't know what a Neon branch is. It sees a Postgres host. There's no branch picker, so you add each branch as its own connection, and you create, reset, and delete branches in Neon. When Neon deletes a branch, the saved connection stays behind until you remove it.
+
+For a branch or two at a time, that's a paste and a click. If you make one for every pull request, you'll notice it.
+
+## The short version
+
+1. Create a branch from production, and check when it auto-deletes.
+2. Copy the **direct** connection string, the one without `-pooler`.
+3. Paste it into your client, tag it so it can't be mistaken for production, and turn on certificate checks.
+4. Run the migration there first. When it fails, fix it, reset from parent, and run it again.
+5. Delete the branch, then the saved connection.
+
+data-peek is at [datapeek.dev](https://datapeek.dev), free for personal use, with MIT-licensed source. If your next migration has a `UNIQUE` in it, try it on a branch first.
