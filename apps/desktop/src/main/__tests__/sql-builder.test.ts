@@ -348,7 +348,7 @@ describe('buildRowLookup', () => {
 
   it.each([
     ['postgresql', 'SELECT 1 FROM "users" WHERE "tenant" = $1 AND "id" = $2'],
-    ['mysql', 'SELECT 1 FROM `users` WHERE `tenant` = ? AND `id` = ?'],
+    ['mysql', 'SELECT 1 FROM `users` WHERE `tenant` = ? AND `id` = ? FOR UPDATE'],
     ['sqlite', 'SELECT 1 FROM "users" WHERE "tenant" = ? AND "id" = ?'],
     ['mssql', 'SELECT 1 FROM [users] WHERE [tenant] = @p1 AND [id] = @p2']
   ] as const)('looks for the primary key of an edit on %s', (dbType, sql) => {
