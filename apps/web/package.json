@@ -1,6 +1,6 @@
 {
   "name": "@data-peek/web",
-  "version": "0.41.2",
+  "version": "0.41.3",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",

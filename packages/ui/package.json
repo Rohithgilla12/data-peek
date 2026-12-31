@@ -1,6 +1,6 @@
 {
   "name": "@data-peek/ui",
-  "version": "0.41.2",
+  "version": "0.41.3",
   "private": true,
   "type": "module",
   "exports": {
