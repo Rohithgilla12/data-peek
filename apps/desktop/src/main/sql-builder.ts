@@ -10,6 +10,7 @@ import type {
   RowDelete,
   EditContext,
   ParameterizedQuery,
+  PrimaryKeyValue,
   DbTypesWith
 } from '@data-peek/shared'
 import { quoteIdentifier as quoteIdentifierUtil } from './sql-utils'
@@ -24,6 +25,8 @@ interface SqlDialect {
   identifierQuote: string
   /** Whether to use RETURNING clause */
   supportsReturning: boolean
+  /** Whether a column can have no type, so text never converts to match an integer in it */
+  untypedColumns?: boolean
 }
 
 export type EditDbType = DbTypesWith<'inlineEdit'>
@@ -42,7 +45,8 @@ const DIALECTS: Record<EditDbType, SqlDialect> = {
   sqlite: {
     parameterPlaceholder: () => '?',
     identifierQuote: '"',
-    supportsReturning: true // SQLite 3.35+
+    supportsReturning: true, // SQLite 3.35+
+    untypedColumns: true
   },
   mssql: {
     parameterPlaceholder: (i) => `@p${i}`,
@@ -105,6 +109,56 @@ function serializeValue(value: unknown, dataType: string): unknown {
   return value
 }
 
+const MIN_INT64 = -(2n ** 63n)
+const MAX_INT64 = 2n ** 63n - 1n
+
+/**
+ * SQLite integers past 2^53 are read as text (see `toExactInteger` in the SQLite adapter),
+ * so a key like that may be stored as either. Returns the integer such text stands for, or
+ * null when it can only be text.
+ */
+function parseLargeInteger(value: unknown): bigint | null {
+  if (typeof value !== 'string' || !/^-?[1-9]\d{15,18}$/.test(value)) return null
+  const integer = BigInt(value)
+  if (integer < MIN_INT64 || integer > MAX_INT64) return null
+  return Number.isSafeInteger(Number(integer)) ? null : integer
+}
+
+/**
+ * Build the WHERE condition that finds a row by its primary key, adding its values to `params`.
+ * `keyCount` is set when a key is matched both as text and as an integer, so it could match two rows.
+ */
+function buildKeyClause(
+  primaryKeys: PrimaryKeyValue[],
+  tableRef: string,
+  params: unknown[],
+  dialect: SqlDialect
+): { where: string; keyCount?: ParameterizedQuery['keyCount'] } {
+  const firstKeyParam = params.length
+  let ambiguous = false
+  const bind = (value: unknown): string => dialect.parameterPlaceholder(params.push(value))
+
+  const conditions = primaryKeys.map((pk) => {
+    const col = quoteIdentifier(pk.column, dialect)
+    const value = serializeValue(pk.value, pk.dataType)
+    const integer = dialect.untypedColumns ? parseLargeInteger(value) : null
+    if (integer === null) return `${col} = ${bind(value)}`
+
+    ambiguous = true
+    return `(${col} = ${bind(value)} OR ${col} = ${bind(integer)})`
+  })
+
+  const where = conditions.join(' AND ')
+  if (!ambiguous) return { where }
+  return {
+    where,
+    keyCount: {
+      sql: `SELECT COUNT(*) FROM ${tableRef} WHERE ${where}`,
+      params: params.slice(firstKeyParam)
+    }
+  }
+}
+
 /**
  * Build UPDATE statement
  */
@@ -127,20 +181,15 @@ function buildUpdate(
   })
 
   // WHERE clause (primary keys)
-  const whereClauses = operation.primaryKeys.map((pk) => {
-    const col = quoteIdentifier(pk.column, dialect)
-    const placeholder = dialect.parameterPlaceholder(paramIndex++)
-    params.push(serializeValue(pk.value, pk.dataType))
-    return `${col} = ${placeholder}`
-  })
+  const { where, keyCount } = buildKeyClause(operation.primaryKeys, tableRef, params, dialect)
 
-  let sql = `UPDATE ${tableRef} SET ${setClauses.join(', ')} WHERE ${whereClauses.join(' AND ')}`
+  let sql = `UPDATE ${tableRef} SET ${setClauses.join(', ')} WHERE ${where}`
 
   if (dialect.supportsReturning) {
     sql += ' RETURNING *'
   }
 
-  return { sql, params }
+  return keyCount ? { sql, params, keyCount } : { sql, params }
 }
 
 /**
@@ -185,25 +234,19 @@ function buildDelete(
   dialect: SqlDialect
 ): ParameterizedQuery {
   const params: unknown[] = []
-  let paramIndex = 1
 
   const tableRef = buildTableRef(context, dialect)
 
   // WHERE clause (primary keys)
-  const whereClauses = operation.primaryKeys.map((pk) => {
-    const col = quoteIdentifier(pk.column, dialect)
-    const placeholder = dialect.parameterPlaceholder(paramIndex++)
-    params.push(serializeValue(pk.value, pk.dataType))
-    return `${col} = ${placeholder}`
-  })
+  const { where, keyCount } = buildKeyClause(operation.primaryKeys, tableRef, params, dialect)
 
-  let sql = `DELETE FROM ${tableRef} WHERE ${whereClauses.join(' AND ')}`
+  let sql = `DELETE FROM ${tableRef} WHERE ${where}`
 
   if (dialect.supportsReturning) {
     sql += ' RETURNING *'
   }
 
-  return { sql, params }
+  return keyCount ? { sql, params, keyCount } : { sql, params }
 }
 
 /**

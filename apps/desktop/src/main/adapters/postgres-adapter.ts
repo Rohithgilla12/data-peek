@@ -361,9 +361,14 @@ export class PostgresAdapter implements DatabaseAdapter {
     return withPgTransaction(config, async (client) => {
       const results: Array<{ rowCount: number | null }> = []
       let rowsAffected = 0
+      for (const { rowLookup } of statements) {
+        if (!rowLookup?.before) continue
+        const found = await client.query(rowLookup.sql, rowLookup.params)
+        if (found.rows.length === 0) throw new Error(rowLookup.error)
+      }
       for (const stmt of statements) {
         const res = await client.query(stmt.sql, stmt.params)
-        if (res.rowCount === 0 && stmt.rowLookup) {
+        if (res.rowCount === 0 && stmt.rowLookup && !stmt.rowLookup.before) {
           const found = await client.query(stmt.rowLookup.sql, stmt.rowLookup.params)
           if (found.rows.length === 0) throw new Error(stmt.rowLookup.error)
         }

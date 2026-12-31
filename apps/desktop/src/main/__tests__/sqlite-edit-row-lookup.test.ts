@@ -112,6 +112,14 @@ describe.skipIf(!sqliteAvailable)('db:execute when an edit matches no row', () =
     ])
   })
 
+  it('does not report success for deleting row 1 and a missing row 99', async () => {
+    const result = await save(remove(1), remove(99))
+
+    expect(result.success).toBe(false)
+    expect(result.errors?.[0].message).toMatch(/^Statement #2 matched no row/)
+    expect(readRows()).toHaveLength(2)
+  })
+
   it('accepts a delete that a trigger turns into a soft delete', async () => {
     exec(`
       CREATE TRIGGER soft_delete BEFORE DELETE ON notes BEGIN

@@ -15,7 +15,8 @@ import type {
   LockInfo,
   DatabaseSizeInfo,
   SchemaIntelCheckId,
-  SchemaIntelReport
+  SchemaIntelReport,
+  ParameterizedQuery
 } from '@shared/index'
 
 /**
@@ -51,16 +52,21 @@ export interface QueryOptions {
   sessionId?: string
 }
 
-/** One statement of a transaction. */
-export interface TransactionStatement {
-  sql: string
-  params: unknown[]
+/**
+ * One statement of a transaction: the query with its key count (`ParameterizedQuery`), and the
+ * lookup that tells a missing row from a trigger that swallowed the write.
+ */
+export interface TransactionStatement extends ParameterizedQuery {
   /**
-   * Set when the statement must find its row. If it reports no affected rows and this query
-   * finds none either, the transaction is rolled back with `error`. The count alone is not
-   * enough, since a trigger that turns a delete into a soft delete also reports 0.
+   * Set when the statement must find its row, else the transaction is rolled back with `error`.
+   * The affected count alone is not enough, since a trigger that turns a delete into a soft
+   * delete also reports 0.
+   *
+   * `before`: looked up ahead of the first statement of the batch, for every such statement.
+   * A trigger or a row-level security policy can hide the row once an earlier statement ran.
+   * Without it, the lookup runs only when the statement reports no affected row.
    */
-  rowLookup?: { sql: string; params: unknown[]; error: string }
+  rowLookup?: { sql: string; params: unknown[]; error: string; before?: boolean }
 }
 
 /**

@@ -128,4 +128,90 @@ describe.skipIf(!sqliteAvailable)('SQLiteAdapter integers past 2^53', () => {
     expect(affected).toBe(1)
     expect((await readMessages()).map((r) => r.id)).toEqual([IDS[0], IDS[2]])
   })
+
+  describe('keys in a column with no declared type', () => {
+    const [FIRST, SECOND, THIRD] = IDS
+
+    function seedUntyped(...keys: string[]): void {
+      const db = new Database(config.database)
+      db.exec('DROP TABLE messages; CREATE TABLE messages (id PRIMARY KEY, body TEXT)')
+      for (const key of keys) db.exec(`INSERT INTO messages VALUES (${key}, 'original')`)
+      db.close()
+    }
+
+    const update = (value: unknown): EditOperation => ({
+      type: 'update',
+      id: 'op',
+      primaryKeys: [{ column: 'id', value, dataType: 'text' }],
+      changes: [{ column: 'body', oldValue: 'original', newValue: 'edited', dataType: 'text' }],
+      originalRow: { id: value, body: 'original' }
+    })
+
+    const remove = (value: unknown): EditOperation => ({
+      type: 'delete',
+      id: 'op',
+      primaryKeys: [{ column: 'id', value, dataType: 'text' }],
+      originalRow: { id: value, body: 'original' }
+    })
+
+    it('updates only the row whose integer key was read', async () => {
+      seedUntyped(FIRST, SECOND, THIRD)
+      const row = (await readMessages())[1]
+
+      expect(await apply(update(row.id))).toBe(1)
+      expect((await readMessages()).map((r) => r.body)).toEqual(['original', 'edited', 'original'])
+    })
+
+    it('deletes only the row whose integer key was read', async () => {
+      seedUntyped(FIRST, SECOND, THIRD)
+      const row = (await readMessages())[1]
+
+      expect(await apply(remove(row.id))).toBe(1)
+      expect((await readMessages()).map((r) => r.id)).toEqual([FIRST, THIRD])
+    })
+
+    it.each([
+      ['the digits of a large integer', SECOND],
+      ['a large integer with a leading zero', `0${SECOND}`],
+      ['more digits than SQLite can store as an integer', '99999999999999999999']
+    ])('still matches a text key that holds %s', async (_, key) => {
+      seedUntyped(`'${key}'`, FIRST)
+
+      expect(await apply(update(key))).toBe(1)
+      expect(await readMessages()).toEqual([
+        { id: FIRST, body: 'original' },
+        { id: key, body: 'edited' }
+      ])
+    })
+
+    it('does not match an integer key from text with a leading zero', async () => {
+      seedUntyped(SECOND)
+
+      expect(await apply(update(`0${SECOND}`))).toBe(0)
+    })
+
+    it.each([
+      ['update', update],
+      ['delete', remove]
+    ])(
+      'refuses to %s when the key matches both an integer and a text key',
+      async (_, operation) => {
+        seedUntyped(SECOND, `'${SECOND}'`)
+
+        await expect(apply(operation(SECOND))).rejects.toThrow(/more than one row/)
+        expect((await readMessages()).map((r) => r.body)).toEqual(['original', 'original'])
+      }
+    )
+
+    it('refuses to update when a constraint would skip one of the two matching rows', async () => {
+      const db = new Database(config.database)
+      db.exec(`DROP TABLE messages;
+        CREATE TABLE messages (id PRIMARY KEY, body TEXT UNIQUE ON CONFLICT IGNORE);
+        INSERT INTO messages VALUES (${SECOND}, 'integer'), ('${SECOND}', 'text')`)
+      db.close()
+
+      await expect(apply(update(SECOND))).rejects.toThrow(/more than one row/)
+      expect((await readMessages()).map((r) => r.body)).toEqual(['integer', 'text'])
+    })
+  })
 })

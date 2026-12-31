@@ -369,10 +369,29 @@ export class SQLiteAdapter implements DatabaseAdapter {
       let rowsAffected = 0
 
       const transaction = db.transaction(() => {
+        for (const { rowLookup } of statements) {
+          if (rowLookup?.before && !db.prepare(rowLookup.sql).get(...rowLookup.params)) {
+            throw new Error(rowLookup.error)
+          }
+        }
         for (const stmt of statements) {
+          if (stmt.keyCount) {
+            // Counted before the write: `changes` leaves out rows that a trigger or an
+            // ON CONFLICT IGNORE constraint skipped
+            const { sql, params } = stmt.keyCount
+            const matches = db
+              .prepare(sql)
+              .pluck()
+              .get(...params)
+            if (Number(matches) > 1) {
+              throw new Error(
+                'This key matches more than one row, as an integer and as text. Nothing was changed.'
+              )
+            }
+          }
           const prepared = db.prepare(stmt.sql)
           const result = prepared.run(...stmt.params)
-          if (result.changes === 0 && stmt.rowLookup) {
+          if (result.changes === 0 && stmt.rowLookup && !stmt.rowLookup.before) {
             const found = db.prepare(stmt.rowLookup.sql).get(...stmt.rowLookup.params)
             if (!found) throw new Error(stmt.rowLookup.error)
           }
@@ -381,7 +400,9 @@ export class SQLiteAdapter implements DatabaseAdapter {
         }
       })
 
-      transaction()
+      // Takes the write lock up front. Upgrading from a read fails at once with "database is
+      // locked" instead of waiting for the other writer.
+      transaction.immediate()
       return { rowsAffected, results }
     } finally {
       db.close()

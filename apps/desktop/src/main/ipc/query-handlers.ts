@@ -340,11 +340,11 @@ export function registerQueryHandlers(): void {
       const validOperations: Array<{
         sql: string
         params: unknown[]
+        keyCount?: TransactionStatement['keyCount']
         rowLookup: TransactionStatement['rowLookup']
         preview: string
         opId: string
       }> = []
-      let hasDelete = false
       for (const [index, operation] of batch.operations.entries()) {
         const validation = validateOperation(operation)
         if (!validation.valid) {
@@ -357,20 +357,22 @@ export function registerQueryHandlers(): void {
 
         const query = buildQuery(operation, batch.context, dbType)
         const previewSql = buildPreviewSql(operation, batch.context, dbType)
-        // An earlier delete in the batch can cascade to a row that is also marked for deletion.
-        const mustFindRow =
-          operation.type === 'update' || (operation.type === 'delete' && !hasDelete)
-        hasDelete ||= operation.type === 'delete'
         validOperations.push({
           sql: query.sql,
           params: query.params,
-          rowLookup: mustFindRow
-            ? {
-                ...buildRowLookup(operation, batch.context, dbType),
-                // Numbered as in the SQL preview, which shows this error under the statements.
-                error: `Statement #${index + 1} matched no row, so none of these changes were saved. The row may have been changed or deleted since it was loaded.`
-              }
-            : undefined,
+          keyCount: query.keyCount,
+          rowLookup:
+            operation.type === 'insert'
+              ? undefined
+              : {
+                  ...buildRowLookup(operation, batch.context, dbType),
+                  // A delete is looked up before anything runs: a trigger or a row-level security
+                  // policy can hide its row once an earlier statement ran, and a cascade can
+                  // remove it. An update is looked up only when it reports no affected row.
+                  before: operation.type === 'delete',
+                  // Numbered as in the SQL preview, which shows this error under the statements.
+                  error: `Statement #${index + 1} matched no row, so none of these changes were saved. The row may have been changed or deleted since it was loaded.`
+                },
           preview: previewSql,
           opId: operation.id
         })
@@ -384,30 +386,53 @@ export function registerQueryHandlers(): void {
 
       try {
         if (batch.sessionId && adapter.queryInTransaction) {
-          // The transaction stays open after this batch, so a batch that is refused has to be
-          // undone on its own.
-          if (validOperations.length > 1) {
-            await adapter.queryInTransaction(config, batch.sessionId, `SAVEPOINT ${EDIT_SAVEPOINT}`)
+          const { sessionId } = batch
+          const run = (sql: string, params?: unknown[]) =>
+            adapter.queryInTransaction!(config, sessionId, sql, params)
+          const recordFailure = (op: (typeof validOperations)[number], message: string): void => {
+            result.errors!.push({ operationId: op.opId, message })
+            recordAudit({
+              source: 'inline-edit',
+              connectionId: config.id ?? 'unsaved',
+              connectionName: config.name ?? config.database,
+              dbType,
+              sql: op.sql,
+              rowCount: null,
+              success: false,
+              error: message
+            })
           }
+
+          // Before any statement runs, so nothing has to be undone when a delete has no row.
+          for (const op of validOperations) {
+            if (!op.rowLookup?.before) continue
+            const found = await run(op.rowLookup.sql, op.rowLookup.params)
+            if (found.rows.length === 0) {
+              recordFailure(op, op.rowLookup.error)
+              result.success = false
+              return { success: true, data: result }
+            }
+          }
+
+          // The transaction stays open after this batch, so a batch that is refused has to be
+          // undone on its own. One edit needs it too: a statement-level trigger fires even when
+          // the update matches no row.
+          await run(`SAVEPOINT ${EDIT_SAVEPOINT}`)
+          let stopped = false
           for (const op of validOperations) {
             try {
-              const res = await adapter.queryInTransaction(
-                config,
-                batch.sessionId,
-                op.sql,
-                op.params
-              )
-              if (res.rowCount === 0 && op.rowLookup) {
+              const res = await run(op.sql, op.params)
+              if (res.rowCount === 0 && op.rowLookup && !op.rowLookup.before) {
                 const { sql, params, error } = op.rowLookup
-                const found = await adapter.queryInTransaction(config, batch.sessionId, sql, params)
+                const found = await run(sql, params)
                 if (found.rows.length === 0) {
-                  if (validOperations.length > 1) {
-                    const rollback = `ROLLBACK TO SAVEPOINT ${EDIT_SAVEPOINT}` as const
-                    await adapter.queryInTransaction(config, batch.sessionId, rollback)
-                    recordTxBoundary(config, rollback, true)
-                    result.rowsAffected = 0
-                    result.executedSql = []
-                  }
+                  const rollback = `ROLLBACK TO SAVEPOINT ${EDIT_SAVEPOINT}` as const
+                  await run(rollback)
+                  recordTxBoundary(config, rollback, true)
+                  // The savepoint outlives the rollback, so a long transaction would collect them
+                  await run(`RELEASE SAVEPOINT ${EDIT_SAVEPOINT}`)
+                  result.rowsAffected = 0
+                  result.executedSql = []
                   throw new Error(error)
                 }
               }
@@ -423,32 +448,22 @@ export function registerQueryHandlers(): void {
                 success: true
               })
             } catch (error) {
-              const errorMessage = error instanceof Error ? error.message : String(error)
-              result.errors!.push({
-                operationId: op.opId,
-                message: errorMessage
-              })
-              recordAudit({
-                source: 'inline-edit',
-                connectionId: config.id ?? 'unsaved',
-                connectionName: config.name ?? config.database,
-                dbType,
-                sql: op.sql,
-                rowCount: null,
-                success: false,
-                error: errorMessage
-              })
+              recordFailure(op, error instanceof Error ? error.message : String(error))
+              stopped = true
               break // Stop executing further ops in this transaction
             }
           }
+          // After an SQL error Postgres has aborted the transaction and the savepoint is gone
+          if (!stopped) await run(`RELEASE SAVEPOINT ${EDIT_SAVEPOINT}`)
           result.success = result.errors!.length === 0
           return { success: true, data: result }
         }
 
-        const statements = validOperations.map((op) => ({
-          sql: op.sql,
-          params: op.params,
-          rowLookup: op.rowLookup
+        const statements = validOperations.map(({ sql, params, keyCount, rowLookup }) => ({
+          sql,
+          params,
+          keyCount,
+          rowLookup
         }))
         const txResult = await adapter.executeTransaction(config, statements)
 

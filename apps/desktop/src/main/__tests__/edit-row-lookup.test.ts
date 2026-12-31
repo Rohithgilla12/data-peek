@@ -104,6 +104,72 @@ describe('executeTransaction row lookup', () => {
     await new MSSQLAdapter().executeTransaction(config, [statement])
     expect(mssql).toHaveBeenCalledTimes(1)
   })
+
+  // An AFTER trigger that writes a log row puts its own count ahead of the statement's
+  it('looks for the row on SQL Server when the statement itself reports 0 after a trigger count', async () => {
+    mssql.mockResolvedValueOnce({ rowsAffected: [1, 0] }).mockResolvedValueOnce({ recordset: [] })
+    await expect(new MSSQLAdapter().executeTransaction(config, [statement])).rejects.toThrow(
+      'no such row'
+    )
+  })
+})
+
+describe('executeTransaction looks up the rows of deletes first', () => {
+  const remove = (key: number) => ({
+    sql: `DELETE FROM t WHERE id = ${key}`,
+    params: [key],
+    rowLookup: {
+      sql: `SELECT 1 FROM t WHERE id = ${key}`,
+      params: [key],
+      error: `no row ${key}`,
+      before: true
+    }
+  })
+  const drivers = [
+    ['postgresql', new PostgresAdapter(), pg, (n: number) => ({ rowCount: n, rows: [] })],
+    ['mysql', new MySQLAdapter(), mysql, (n: number) => [{ affectedRows: n }]],
+    ['mssql', new MSSQLAdapter(), mssql, (n: number) => ({ rowsAffected: [n], recordset: [] })]
+  ] as const
+  const found = {
+    postgresql: { rowCount: 1, rows: [{ one: 1 }] },
+    mysql: [[{ one: 1 }]],
+    mssql: { recordset: [{ one: 1 }] }
+  }
+  const missing = {
+    postgresql: { rowCount: 0, rows: [] },
+    mysql: [[]],
+    mssql: { recordset: [] }
+  }
+
+  describe.each(drivers)('%s', (dbType, adapter, query, affected) => {
+    // Row 99 is already gone: nothing may run, not even the delete of row 1
+    it('runs no delete when the second one has no row', async () => {
+      query.mockResolvedValueOnce(found[dbType]).mockResolvedValueOnce(missing[dbType])
+      await expect(adapter.executeTransaction(config, [remove(1), remove(99)])).rejects.toThrow(
+        'no row 99'
+      )
+      expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+        'SELECT 1 FROM t WHERE id = 1',
+        'SELECT 1 FROM t WHERE id = 99'
+      ])
+    })
+
+    // A soft delete (trigger) or a cascade reports 0 for a row that was there
+    it('accepts a delete that reports 0 after its row was found', async () => {
+      query
+        .mockResolvedValueOnce(found[dbType])
+        .mockResolvedValueOnce(found[dbType])
+        .mockResolvedValueOnce(affected(1))
+        .mockResolvedValueOnce(affected(0))
+      await adapter.executeTransaction(config, [remove(1), remove(2)])
+      expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+        'SELECT 1 FROM t WHERE id = 1',
+        'SELECT 1 FROM t WHERE id = 2',
+        'DELETE FROM t WHERE id = 1',
+        'DELETE FROM t WHERE id = 2'
+      ])
+    })
+  })
 })
 
 describe('db:execute inside a manual transaction', () => {
@@ -138,7 +204,8 @@ describe('db:execute inside a manual transaction', () => {
       'UPDATE "t" SET "body" = $1 WHERE "id" = $2 RETURNING *',
       'UPDATE "t" SET "body" = $1 WHERE "id" = $2 RETURNING *',
       'SELECT 1 FROM "t" WHERE "id" = $1',
-      'ROLLBACK TO SAVEPOINT data_peek_edits'
+      'ROLLBACK TO SAVEPOINT data_peek_edits',
+      'RELEASE SAVEPOINT data_peek_edits'
     ])
     expect(
       recordAudit.mock.calls.map(([entry]) => [entry.sql.split(' ')[0], entry.success])
@@ -149,10 +216,76 @@ describe('db:execute inside a manual transaction', () => {
     ])
   })
 
-  it('sends nothing extra when a single edit finds its row', async () => {
+  const remove = (key: number): EditOperation => ({
+    type: 'delete',
+    id: `delete-${key}`,
+    primaryKeys: [{ column: 'id', value: key, dataType: 'integer' }],
+    originalRow: { id: key }
+  })
+  const sent = () => queryInTransaction.mock.calls.map(([, , sql]) => sql)
+
+  it('keeps the savepoint of a single edit and releases it after success', async () => {
     queryInTransaction.mockResolvedValue({ rows: [{ id: 1 }], fields: [], rowCount: 1 })
 
     expect((await save(update(1))).success).toBe(true)
-    expect(queryInTransaction).toHaveBeenCalledTimes(1)
+    expect(sent()).toEqual([
+      'SAVEPOINT data_peek_edits',
+      'UPDATE "t" SET "body" = $1 WHERE "id" = $2 RETURNING *',
+      'RELEASE SAVEPOINT data_peek_edits'
+    ])
+  })
+
+  // A statement-level trigger fires even when the update matches no row
+  it('undoes a single edit that matches no row, then releases the savepoint', async () => {
+    queryInTransaction.mockResolvedValue({ rows: [], fields: [], rowCount: 0 })
+
+    const result = await save(update(99))
+
+    expect(result.success).toBe(false)
+    expect(sent()).toEqual([
+      'SAVEPOINT data_peek_edits',
+      'UPDATE "t" SET "body" = $1 WHERE "id" = $2 RETURNING *',
+      'SELECT 1 FROM "t" WHERE "id" = $1',
+      'ROLLBACK TO SAVEPOINT data_peek_edits',
+      'RELEASE SAVEPOINT data_peek_edits'
+    ])
+  })
+
+  // Row-level security with a soft-delete trigger: the row is hidden once the delete ran
+  it('looks up the keys of all deletes before the first statement', async () => {
+    queryInTransaction.mockImplementation(async (_config, _session, sql: string) => ({
+      rows: sql.startsWith('SELECT') ? [{ '?column?': 1 }] : [],
+      fields: [],
+      rowCount: 0
+    }))
+
+    const result = await save(remove(1), remove(2))
+
+    expect(result.success).toBe(true)
+    expect(sent()).toEqual([
+      'SELECT 1 FROM "t" WHERE "id" = $1',
+      'SELECT 1 FROM "t" WHERE "id" = $1',
+      'SAVEPOINT data_peek_edits',
+      'DELETE FROM "t" WHERE "id" = $1 RETURNING *',
+      'DELETE FROM "t" WHERE "id" = $1 RETURNING *',
+      'RELEASE SAVEPOINT data_peek_edits'
+    ])
+  })
+
+  it('reports no success for deleting row 1 and a missing row 99', async () => {
+    queryInTransaction.mockImplementation(async (_config, _session, sql: string, params) => ({
+      rows: sql.startsWith('SELECT') && params[0] === 1 ? [{ '?column?': 1 }] : [],
+      fields: [],
+      rowCount: 1
+    }))
+
+    const result = await save(remove(1), remove(99))
+
+    expect(result).toMatchObject({ success: false, rowsAffected: 0, executedSql: [] })
+    expect(result.errors?.[0].message).toMatch(/^Statement #2 matched no row/)
+    expect(sent()).toEqual([
+      'SELECT 1 FROM "t" WHERE "id" = $1',
+      'SELECT 1 FROM "t" WHERE "id" = $1'
+    ])
   })
 })

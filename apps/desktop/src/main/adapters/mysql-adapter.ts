@@ -383,10 +383,18 @@ export class MySQLAdapter implements DatabaseAdapter {
       const results: Array<{ rowCount: number | null }> = []
       let rowsAffected = 0
 
+      for (const { rowLookup } of statements) {
+        if (!rowLookup?.before) continue
+        const [found] = await connection.execute(
+          rowLookup.sql,
+          rowLookup.params as MySQLBindValue[]
+        )
+        if ((found as mysql.RowDataPacket[]).length === 0) throw new Error(rowLookup.error)
+      }
       for (const stmt of statements) {
         const [result] = await connection.execute(stmt.sql, stmt.params as MySQLBindValue[])
         const affectedRows = (result as mysql.ResultSetHeader).affectedRows ?? 0
-        if (affectedRows === 0 && stmt.rowLookup) {
+        if (affectedRows === 0 && stmt.rowLookup && !stmt.rowLookup.before) {
           const [found] = await connection.execute(
             stmt.rowLookup.sql,
             stmt.rowLookup.params as MySQLBindValue[]
